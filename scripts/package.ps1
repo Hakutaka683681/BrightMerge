@@ -28,6 +28,7 @@ dotnet publish $csprojPath `
     -r win-x64 `
     --self-contained true `
     -p:PublishSingleFile=true `
+    -p:EnableCompressionInSingleFile=true `
     -p:IncludeNativeLibrariesForSelfExtract=true `
     -p:DebugType=None `
     -p:DebugSymbols=false `
@@ -58,6 +59,15 @@ Write-Host "ProductVersion: $($versionInfo.ProductVersion)"
 
 if ($versionInfo.ProductVersion -ne $version) {
     throw "ProductVersion mismatch. Expected '$version', actual '$($versionInfo.ProductVersion)'."
+}
+
+$rootExePath = Join-Path $repoRoot "BrightMerge.exe"
+Copy-Item -Path $exePath -Destination $rootExePath -Force
+$rootExeItem = Get-Item $rootExePath
+$rootExeMB = [math]::Round($rootExeItem.Length / 1MB, 2)
+Write-Host "Root executable updated: $rootExePath ($rootExeMB MB / $($rootExeItem.Length) bytes)"
+if ($rootExeItem.Length -ge 104857600) {
+    throw "Root BrightMerge.exe is $rootExeMB MB (>= 100 MB), which exceeds GitHub's 100 MB file size limit."
 }
 
 $zipName = "BrightMerge_v$($version)_win-x64.zip"

@@ -16,8 +16,8 @@ v0.1.0（プロジェクト雛形・ビルド基盤構築完了）
 - Windows 10 / 11 (x64)
 - 自己完結型（.NET 8 ランタイム同梱）のため ZIP 解凍のみで起動可能
 
-■ ZIP パッケージ内容
-- BrightMerge.exe  : アプリ本体（.NET 8 ランタイム同梱・単一実行ファイル）
-- README.txt       : アプリ概要・説明
-- CHANGELOG.txt    : 更新履歴（簡易版）
+■ 起動方法（GitHub から ZIP ダウンロードした場合）
+1. ZIP ファイルを任意のフォルダに解凍します。
+2. 解凍後の最上階層にある「BrightMerge.exe」をダブルクリックして起動します。
+   （同じ階層に README.txt と CHANGELOG.txt があります）
 ※ アプリ設定（settings.json）は今後 BrightMerge.exe と同階層に自動保存されます。
