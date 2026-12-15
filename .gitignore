@@ -1,0 +1,22 @@
+# Documentation folder (excluded from Git backup per Docs/遵守事項.md)
+/Docs/
+/docs/
+
+# .NET / Visual Studio / Rider / VS Code
+bin/
+obj/
+.vs/
+.idea/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+TestResults/
+
+# Build / Packaging outputs
+dist/
+publish/
+*.zip
+
+# Local portable app settings
+settings.json
