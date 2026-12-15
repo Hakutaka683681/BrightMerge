@@ -43,6 +43,17 @@ public sealed class CoreModelsTests
             .GetCustomAttribute<AssemblyInformationalVersionAttribute>();
 
         Assert.NotNull(infoAttr);
-        Assert.Equal("0.1.0", infoAttr.InformationalVersion);
+        Assert.Equal("0.2.0", infoAttr.InformationalVersion);
+    }
+
+    [Fact]
+    public void ScenePresetCatalog_ReturnsExpectedDefaults()
+    {
+        var star = ScenePresetCatalog.GetDefault(ScenePresetType.StarTrail);
+        var longExp = ScenePresetCatalog.GetDefault(ScenePresetType.LongExposure);
+
+        Assert.Equal(4, ScenePresetCatalog.All.Count);
+        Assert.Equal(CompositeMode.Lighten, star.DefaultMode);
+        Assert.Equal(CompositeMode.Average, longExp.DefaultMode);
     }
 }
