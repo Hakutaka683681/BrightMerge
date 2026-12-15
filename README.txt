@@ -8,16 +8,25 @@ BrightMerge (v0.1.0)
 合成できる Windows 向けデスクトップアプリです。
 
 ■ 現在のステータス
-v0.1.0（プロジェクト雛形・ビルド基盤構築完了）
+v0.1.0（プロジェクト雛形・インストーラー＆自動リリース基盤構築完了）
 ※ 画像合成エンジン（Step 2）および GUI 本実装（Step 3）は
    次期アップデートで順次実装予定です。
 
 ■ 動作環境
 - Windows 10 / 11 (x64)
-- 自己完結型（.NET 8 ランタイム同梱）のため ZIP 解凍のみで起動可能
+- 自己完結型（.NET 8 ランタイム同梱）のため追加ランタイム不要
 
-■ 起動方法（GitHub から ZIP ダウンロードした場合）
-1. ZIP ファイルを任意のフォルダに解凍します。
-2. 解凍後の最上階層にある「BrightMerge.exe」をダブルクリックして起動します。
-   （同じ階層に README.txt と CHANGELOG.txt があります）
-※ アプリ設定（settings.json）は今後 BrightMerge.exe と同階層に自動保存されます。
+■ 導入・起動方法（GitHub Releases からダウンロード）
+用途に合わせて以下の 2 種類から選べます。
+
+1. インストーラー版（BrightMerge_Setup_vX.Y.Z_win-x64.exe）
+   - 実行するとユーザー別フォルダ（%LocalAppData%\Programs\BrightMerge）へ
+     管理者権限不要でインストールされ、スタートメニューに登録されます。
+   - 「設定」＞「アプリ」から標準手順でアンインストールできます。
+
+2. ポータブル ZIP 版（BrightMerge_Portable_vX.Y.Z_win-x64.zip）
+   - 任意のフォルダへ解凍し、中の「BrightMerge.exe」を直接起動します。
+   - インストール不要・USB メモリ等からの持ち運びにも対応します。
+
+※ いずれの形式でも、アプリ設定（settings.json）は今後 BrightMerge.exe と
+   同階層に自動保存されます。

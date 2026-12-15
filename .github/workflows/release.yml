@@ -1,0 +1,95 @@
+name: Release Build
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      create_release:
+        description: 'Publish assets to GitHub Releases'
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-release:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 8 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Read version from Directory.Build.props
+        id: meta
+        shell: pwsh
+        run: |
+          [xml]$props = Get-Content -LiteralPath "Directory.Build.props" -Encoding UTF8
+          $version = ($props.Project.PropertyGroup.Version | Where-Object { $_ } | Select-Object -First 1).Trim()
+          if ([string]::IsNullOrWhiteSpace($version)) {
+            throw "Failed to parse Version from Directory.Build.props"
+          }
+          if ($env:GITHUB_REF -like "refs/tags/v*") {
+            $tag = $env:GITHUB_REF_NAME
+            $expected = "v$version"
+            if ($tag -ne $expected) {
+              throw "Tag '$tag' does not match Directory.Build.props Version '$expected'."
+            }
+          }
+          "version=$version" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          Write-Host "Resolved version: $version"
+
+      - name: Ensure Inno Setup 6 is installed
+        shell: pwsh
+        run: |
+          $candidates = @(
+            "C:\Program Files (x86)\Inno Setup 6\ISCC.exe",
+            "C:\Program Files\Inno Setup 6\ISCC.exe",
+            (Join-Path $env:LOCALAPPDATA "Programs\Inno Setup 6\ISCC.exe")
+          )
+          $iscc = $candidates | Where-Object { Test-Path $_ } | Select-Object -First 1
+          if (-not $iscc) {
+            choco install innosetup -y --no-progress
+            $iscc = $candidates | Where-Object { Test-Path $_ } | Select-Object -First 1
+          }
+          if (-not $iscc) {
+            throw "Inno Setup 6 (ISCC.exe) could not be found."
+          }
+          Write-Host "Using ISCC: $iscc"
+
+      - name: Build, test, and package release assets
+        shell: cmd
+        run: scripts\build-release.cmd
+
+      - name: Upload workflow artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: BrightMerge-v${{ steps.meta.outputs.version }}-win-x64
+          path: |
+            dist/BrightMerge_Setup_v${{ steps.meta.outputs.version }}_win-x64.exe
+            dist/BrightMerge_Portable_v${{ steps.meta.outputs.version }}_win-x64.zip
+
+      - name: Publish to GitHub Releases
+        if: startsWith(github.ref, 'refs/tags/v') || inputs.create_release == true
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $version = "${{ steps.meta.outputs.version }}"
+          $tag = "v$version"
+          $setup = "dist/BrightMerge_Setup_v${version}_win-x64.exe"
+          $zip = "dist/BrightMerge_Portable_v${version}_win-x64.zip"
+
+          gh release view $tag 2>$null | Out-Null
+          if ($LASTEXITCODE -eq 0) {
+            gh release upload $tag $setup $zip --clobber
+          } else {
+            gh release create $tag $setup $zip --title "BrightMerge $tag" --notes-file CHANGELOG.txt
+          }
