@@ -21,3 +21,6 @@ publish/
 
 # Local portable app settings
 settings.json
+
+# Local verification sample photos (excluded from Git backup)
+/動作確認用/
