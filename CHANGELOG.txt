@@ -9,6 +9,7 @@ BrightMerge 更新履歴（簡易版）
 - 非同期合成（進捗バー・キャンセル）および JPEG / PNG / 16bit・8bit TIFF 書き出し UI を実装
 - .exe 同階層の settings.json へ設定を保存・復元するポータブル設定管理を実装
 - README.txt に基本操作説明を追加
+- GitHub トップページ（README.md）、Issues 選択画面（.github/ISSUE_TEMPLATE/config.yml）、および README.txt に不具合報告・お問い合わせフォームのリンクを追加
 
 [v0.2.0] - 2026-12-15
 - バージョンを v0.2.0 に更新
