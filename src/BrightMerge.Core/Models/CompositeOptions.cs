@@ -16,4 +16,13 @@ public sealed class CompositeOptions
 
     /// <summary>基準フレームと解像度が異なる画像をスキップするかどうか。</summary>
     public bool SkipMismatchedResolution { get; set; } = true;
+
+    /// <summary>合成途中のリアルタイムプレビュー通知コールバック（任意）。</summary>
+    public Action<PreviewSnapshot>? PreviewCallback { get; set; }
+
+    /// <summary>リアルタイムプレビュー通知の最小間隔（既定値：250ms）。</summary>
+    public TimeSpan PreviewMinInterval { get; set; } = TimeSpan.FromMilliseconds(250);
+
+    /// <summary>リアルタイムプレビュー生成時の長辺最大ピクセル数（既定値：1600）。</summary>
+    public int MaxLivePreviewDimension { get; set; } = 1600;
 }

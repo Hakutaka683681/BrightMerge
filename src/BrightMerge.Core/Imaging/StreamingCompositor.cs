@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using BrightMerge.Core.Models;
 using ImageMagick;
 
@@ -46,6 +47,7 @@ public sealed class StreamingCompositor : IImageCompositor
         var mergedCount = 0;
         var processedCount = 0;
         var skippedFiles = new List<string>();
+        var previewWatch = Stopwatch.StartNew();
 
         foreach (var frame in enabledFrames)
         {
@@ -100,6 +102,19 @@ public sealed class StreamingCompositor : IImageCompositor
             mergedCount++;
             processedCount++;
             progress?.Report(new CompositeProgress(processedCount, enabledFrames.Count, frame.FileName));
+
+            if (options.PreviewCallback is not null &&
+                (mergedCount == 1 || previewWatch.Elapsed >= options.PreviewMinInterval))
+            {
+                previewWatch.Restart();
+                var snapshot = BuildPreviewSnapshot(
+                    accumulator,
+                    refWidth,
+                    refHeight,
+                    mergedCount,
+                    options.MaxLivePreviewDimension);
+                options.PreviewCallback(snapshot);
+            }
         }
 
         if (accumulator is null || mergedCount == 0)
@@ -232,5 +247,48 @@ public sealed class StreamingCompositor : IImageCompositor
                     throw new ArgumentOutOfRangeException(nameof(mode), mode, "未対応の合成モードです。");
             }
         });
+    }
+
+    private static PreviewSnapshot BuildPreviewSnapshot(
+        float[] accumulator,
+        int sourceWidth,
+        int sourceHeight,
+        int mergedFrameCount,
+        int maxDimension)
+    {
+        var clampedMax = Math.Max(64, maxDimension);
+        var longEdge = Math.Max(sourceWidth, sourceHeight);
+        var scale = longEdge > clampedMax ? (double)clampedMax / longEdge : 1.0;
+
+        var dstWidth = Math.Max(1, (int)Math.Round(sourceWidth * scale));
+        var dstHeight = Math.Max(1, (int)Math.Round(sourceHeight * scale));
+        var dst = new byte[checked(dstWidth * dstHeight * 4)];
+
+        Parallel.For(0, dstHeight, dy =>
+        {
+            var sy = Math.Min(sourceHeight - 1, (int)((long)dy * sourceHeight / dstHeight));
+            var srcRow = sy * sourceWidth * 3;
+            var dstRow = dy * dstWidth * 4;
+
+            for (var dx = 0; dx < dstWidth; dx++)
+            {
+                var sx = Math.Min(sourceWidth - 1, (int)((long)dx * sourceWidth / dstWidth));
+                var si = srcRow + sx * 3;
+                var di = dstRow + dx * 4;
+
+                dst[di] = FloatToByte(accumulator[si + 2]);
+                dst[di + 1] = FloatToByte(accumulator[si + 1]);
+                dst[di + 2] = FloatToByte(accumulator[si]);
+                dst[di + 3] = 255;
+            }
+        });
+
+        return new PreviewSnapshot(dstWidth, dstHeight, dst, mergedFrameCount);
+    }
+
+    private static byte FloatToByte(float value)
+    {
+        var clamped = Math.Clamp(value, 0.0f, 1.0f);
+        return (byte)(clamped * 255.0f + 0.5f);
     }
 }

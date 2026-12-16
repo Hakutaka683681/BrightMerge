@@ -312,6 +312,60 @@ public sealed class StreamingCompositorTests : IDisposable
     }
 
     [Fact]
+    public async Task ComposeAsync_InvokesLivePreviewCallbackWithDownscaledBgra()
+    {
+        var f1 = CreateSolidPng("lp1.png", 160, 80, 100, 10, 20);
+        var f2 = CreateSolidPng("lp2.png", 160, 80, 20, 200, 40);
+
+        var snapshots = new List<PreviewSnapshot>();
+        var options = new CompositeOptions
+        {
+            Mode = CompositeMode.Lighten,
+            MaxLivePreviewDimension = 80,
+            PreviewMinInterval = TimeSpan.Zero,
+            PreviewCallback = s => snapshots.Add(s)
+        };
+
+        using var result = await _compositor.ComposeAsync(
+            [new ImageFrame(f1), new ImageFrame(f2)],
+            options);
+
+        Assert.Equal(2, snapshots.Count);
+        var last = snapshots[^1];
+        Assert.Equal(80, last.Width);
+        Assert.Equal(40, last.Height);
+        Assert.Equal(2, last.MergedFrameCount);
+        Assert.Equal(80 * 40 * 4, last.Bgra32Pixels.Length);
+    }
+
+    [Fact]
+    public async Task ImagePreviewLoader_LoadsAutoOrientedAndDownscaledBgra()
+    {
+        var rotated = CreateJpegWithExif(
+            "preview_rot.jpg",
+            width: 120,
+            height: 60,
+            r: 80,
+            g: 120,
+            b: 160,
+            orientation: 6,
+            make: "Cam",
+            model: "M1",
+            dateTimeOriginal: "2026:12:16 01:00:00");
+
+        var full = await ImagePreviewLoader.LoadBgraAsync(rotated, autoOrient: true, maxDimension: 0);
+        Assert.Equal(60, full.Width);
+        Assert.Equal(120, full.Height);
+        Assert.Equal(60 * 120 * 4, full.Pixels.Length);
+
+        var thumb = await ImagePreviewLoader.LoadBgraAsync(rotated, autoOrient: true, maxDimension: 60);
+        Assert.True(thumb.Width <= 60);
+        Assert.True(thumb.Height <= 60);
+        Assert.Equal(30, thumb.Width);
+        Assert.Equal(60, thumb.Height);
+    }
+
+    [Fact]
     public void ImageFrameLoader_DiscoversSupportedFormatsAndSortsByExifDate()
     {
         var ignoredTxt = Path.Combine(_tempDir, "notes.txt");

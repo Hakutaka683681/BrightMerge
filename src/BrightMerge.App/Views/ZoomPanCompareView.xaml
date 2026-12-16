@@ -1,0 +1,182 @@
+<UserControl x:Class="BrightMerge.App.Views.ZoomPanCompareView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             mc:Ignorable="d"
+             d:DesignHeight="600"
+             d:DesignWidth="700">
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <!-- 上部ズーム／比較位置ツールバー -->
+        <Border Grid.Row="0"
+                Background="{StaticResource BgCardBrush}"
+                BorderBrush="{StaticResource BorderSubtleBrush}"
+                BorderThickness="1"
+                CornerRadius="4"
+                Padding="8,5"
+                Margin="0,0,0,8">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+
+                <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button Content="画面フィット"
+                            Click="FitButton_Click"
+                            Padding="8,4"
+                            Margin="0,0,6,0" />
+                    <Button Content="100%"
+                            Click="ActualSizeButton_Click"
+                            Padding="8,4"
+                            Margin="0,0,6,0" />
+                    <Button Content="－"
+                            Click="ZoomOutButton_Click"
+                            Width="28"
+                            Padding="0,4"
+                            Margin="0,0,4,0" />
+                    <Button Content="＋"
+                            Click="ZoomInButton_Click"
+                            Width="28"
+                            Padding="0,4"
+                            Margin="0,0,8,0" />
+                    <TextBlock x:Name="ZoomPercentText"
+                               Text="100%"
+                               FontSize="12"
+                               FontWeight="SemiBold"
+                               Foreground="{StaticResource AccentBrush}"
+                               VerticalAlignment="Center"
+                               MinWidth="46" />
+                </StackPanel>
+
+                <StackPanel x:Name="SplitSliderPanel"
+                            Grid.Column="2"
+                            Orientation="Horizontal"
+                            VerticalAlignment="Center"
+                            Visibility="Collapsed">
+                    <TextBlock Text="比較位置"
+                               FontSize="12"
+                               Foreground="{StaticResource TextMutedBrush}"
+                               VerticalAlignment="Center"
+                               Margin="0,0,8,0" />
+                    <Slider Width="140"
+                            Minimum="0.02"
+                            Maximum="0.98"
+                            SmallChange="0.01"
+                            LargeChange="0.05"
+                            Value="{Binding SplitRatio, RelativeSource={RelativeSource AncestorType=UserControl}, Mode=TwoWay}"
+                            VerticalAlignment="Center" />
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <!-- プレビュー表示ビューポート -->
+        <Border Grid.Row="1"
+                Background="#0B0D12"
+                BorderBrush="{StaticResource BorderSubtleBrush}"
+                BorderThickness="1"
+                CornerRadius="4">
+            <Grid x:Name="ViewportGrid"
+                  Background="#0B0D12"
+                  ClipToBounds="True"
+                  MouseWheel="ViewportGrid_MouseWheel"
+                  MouseLeftButtonDown="ViewportGrid_MouseLeftButtonDown"
+                  MouseMove="ViewportGrid_MouseMove"
+                  MouseLeftButtonUp="ViewportGrid_MouseLeftButtonUp"
+                  MouseDown="ViewportGrid_MouseDown"
+                  MouseUp="ViewportGrid_MouseUp"
+                  SizeChanged="ViewportGrid_SizeChanged">
+
+                <!-- Layer 1: メイン画像（単体コマ または 合成結果 After） -->
+                <Canvas IsHitTestVisible="False">
+                    <Image x:Name="PrimaryImage"
+                           Stretch="None"
+                           SnapsToDevicePixels="True" />
+                </Canvas>
+
+                <!-- Layer 2: Before クリップ表示（Before / After 比較時のみ） -->
+                <Grid x:Name="BeforeClipContainer"
+                      IsHitTestVisible="False"
+                      Visibility="Collapsed">
+                    <Canvas IsHitTestVisible="False">
+                        <Image x:Name="BeforeImage"
+                               Stretch="None"
+                               SnapsToDevicePixels="True" />
+                    </Canvas>
+                </Grid>
+
+                <!-- Layer 3: スプリット境界線・ハンドル・ラベル -->
+                <Canvas x:Name="SplitOverlayCanvas"
+                        IsHitTestVisible="False"
+                        Visibility="Collapsed">
+                    <Border x:Name="SplitLine"
+                            Width="2"
+                            Background="#E6E9F0"
+                            Opacity="0.92" />
+
+                    <Border x:Name="SplitHandle"
+                            Width="32"
+                            Height="32"
+                            CornerRadius="16"
+                            Background="#1E2433"
+                            BorderBrush="#E6E9F0"
+                            BorderThickness="1.5">
+                        <TextBlock Text="◀ ▶"
+                                   FontSize="10"
+                                   FontWeight="Bold"
+                                   Foreground="#E6E9F0"
+                                   HorizontalAlignment="Center"
+                                   VerticalAlignment="Center" />
+                    </Border>
+
+                    <Border Canvas.Left="12"
+                            Canvas.Top="12"
+                            Background="#B812141A"
+                            BorderBrush="{StaticResource BorderSubtleBrush}"
+                            BorderThickness="1"
+                            CornerRadius="4"
+                            Padding="8,4">
+                        <TextBlock Text="Before（基準コマ）"
+                                   FontSize="11.5"
+                                   FontWeight="SemiBold"
+                                   Foreground="{StaticResource TextPrimaryBrush}" />
+                    </Border>
+
+                    <Border x:Name="AfterBadge"
+                            Canvas.Top="12"
+                            Background="#B812141A"
+                            BorderBrush="{StaticResource AccentBrush}"
+                            BorderThickness="1"
+                            CornerRadius="4"
+                            Padding="8,4">
+                        <TextBlock Text="After（合成結果）"
+                                   FontSize="11.5"
+                                   FontWeight="SemiBold"
+                                   Foreground="{StaticResource AccentBrush}" />
+                    </Border>
+                </Canvas>
+
+                <!-- 空状態・案内オーバーレイ -->
+                <Border x:Name="EmptyStateOverlay"
+                        IsHitTestVisible="False"
+                        Background="Transparent"
+                        Padding="24">
+                    <TextBlock x:Name="EmptyStateText"
+                               Text="左ペインまたはこの画面へ画像・フォルダをドラッグ＆ドロップしてください"
+                               TextWrapping="Wrap"
+                               TextAlignment="Center"
+                               HorizontalAlignment="Center"
+                               VerticalAlignment="Center"
+                               FontSize="13"
+                               Foreground="{StaticResource TextMutedBrush}" />
+                </Border>
+            </Grid>
+        </Border>
+    </Grid>
+</UserControl>

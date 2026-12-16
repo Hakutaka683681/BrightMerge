@@ -3,24 +3,20 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        xmlns:views="clr-namespace:BrightMerge.App.Views"
         mc:Ignorable="d"
         Title="{Binding WindowTitle}"
-        Width="1280"
-        Height="800"
+        Width="1360"
+        Height="840"
         MinWidth="960"
         MinHeight="640"
+        AllowDrop="True"
+        PreviewDragOver="Window_PreviewDragOver"
+        Drop="Window_Drop"
+        Closing="Window_Closing"
         WindowStartupLocation="CenterScreen"
-        Background="#12141A"
-        Foreground="#E6E9F0">
-    <Window.Resources>
-        <SolidColorBrush x:Key="BgPrimaryBrush" Color="#12141A" />
-        <SolidColorBrush x:Key="BgPanelBrush" Color="#1A1E28" />
-        <SolidColorBrush x:Key="BgHeaderBrush" Color="#161922" />
-        <SolidColorBrush x:Key="BorderSubtleBrush" Color="#2A3040" />
-        <SolidColorBrush x:Key="AccentBrush" Color="#4F8CFF" />
-        <SolidColorBrush x:Key="TextPrimaryBrush" Color="#E6E9F0" />
-        <SolidColorBrush x:Key="TextMutedBrush" Color="#8F98AD" />
-    </Window.Resources>
+        Background="{StaticResource BgPrimaryBrush}"
+        Foreground="{StaticResource TextPrimaryBrush}">
 
     <Grid Background="{StaticResource BgPrimaryBrush}">
         <Grid.RowDefinitions>
@@ -39,6 +35,7 @@
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
 
                 <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
@@ -55,6 +52,19 @@
                 </StackPanel>
 
                 <Border Grid.Column="1"
+                        Background="{StaticResource BgCardBrush}"
+                        BorderBrush="{StaticResource BorderSubtleBrush}"
+                        BorderThickness="1"
+                        CornerRadius="4"
+                        Padding="10,4"
+                        Margin="0,0,8,0"
+                        VerticalAlignment="Center">
+                    <TextBlock Text="{Binding FrameSummaryText}"
+                               FontSize="12"
+                               Foreground="{StaticResource TextPrimaryBrush}" />
+                </Border>
+
+                <Border Grid.Column="2"
                         Background="#222838"
                         BorderBrush="{StaticResource BorderSubtleBrush}"
                         BorderThickness="1"
@@ -72,14 +82,14 @@
         <!-- メインワークスペース（3ペイン構成） -->
         <Grid Grid.Row="1" Margin="12">
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="280" MinWidth="220" />
+                <ColumnDefinition Width="330" MinWidth="260" />
                 <ColumnDefinition Width="12" />
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="12" />
-                <ColumnDefinition Width="300" MinWidth="240" />
+                <ColumnDefinition Width="310" MinWidth="260" />
             </Grid.ColumnDefinitions>
 
-            <!-- 左ペイン：画像リスト -->
+            <!-- 左ペイン：画像リスト＆不要コマ除外 -->
             <Border Grid.Column="0"
                     Background="{StaticResource BgPanelBrush}"
                     BorderBrush="{StaticResource BorderSubtleBrush}"
@@ -88,6 +98,8 @@
                     Padding="12">
                 <Grid>
                     <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="*" />
                     </Grid.RowDefinitions>
@@ -99,24 +111,161 @@
                                Foreground="{StaticResource TextPrimaryBrush}"
                                Margin="0,0,0,10" />
 
-                    <Border Grid.Row="1"
-                            Background="#141821"
-                            BorderBrush="{StaticResource BorderSubtleBrush}"
-                            BorderThickness="1"
-                            CornerRadius="4"
-                            Padding="12">
-                        <TextBlock Text="画像ファイル（JPEG / PNG / TIFF）またはフォルダをここにドラッグ＆ドロップ&#x0a;&#x0a;※ サムネイル一覧・不要コマ除外は Step 3 で実装予定"
-                                   TextWrapping="Wrap"
-                                   Foreground="{StaticResource TextMutedBrush}"
-                                   VerticalAlignment="Center"
-                                   HorizontalAlignment="Center"
-                                   TextAlignment="Center"
-                                   FontSize="12" />
-                    </Border>
+                    <!-- 追加・クリア操作 -->
+                    <Grid Grid.Row="1" Margin="0,0,0,8">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="6" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="6" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+
+                        <Button Grid.Column="0"
+                                Content="画像を追加"
+                                Style="{StaticResource PrimaryButtonStyle}"
+                                Command="{Binding AddFilesCommand}" />
+                        <Button Grid.Column="2"
+                                Content="フォルダ追加"
+                                Command="{Binding AddFolderCommand}" />
+                        <Button Grid.Column="4"
+                                Content="クリア"
+                                Command="{Binding ClearFramesCommand}" />
+                    </Grid>
+
+                    <!-- 並び順＆一括チェック操作 -->
+                    <StackPanel Grid.Row="2" Margin="0,0,0,8">
+                        <Grid Margin="0,0,0,6">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Grid.Column="0"
+                                       Text="並び順："
+                                       FontSize="12"
+                                       Foreground="{StaticResource TextMutedBrush}"
+                                       VerticalAlignment="Center"
+                                       Margin="0,0,6,0" />
+                            <ComboBox Grid.Column="1"
+                                      ItemsSource="{Binding SortOrderOptions}"
+                                      DisplayMemberPath="DisplayName"
+                                      SelectedValuePath="Value"
+                                      SelectedValue="{Binding SelectedSortOrder}" />
+                        </Grid>
+
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="6" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="6" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+
+                            <Button Grid.Column="0"
+                                    Content="全選択"
+                                    Padding="4,4"
+                                    Command="{Binding EnableAllCommand}" />
+                            <Button Grid.Column="2"
+                                    Content="全解除"
+                                    Padding="4,4"
+                                    Command="{Binding DisableAllCommand}" />
+                            <Button Grid.Column="4"
+                                    Content="選択削除"
+                                    Padding="4,4"
+                                    Command="{Binding RemoveSelectedFrameCommand}" />
+                        </Grid>
+                    </StackPanel>
+
+                    <!-- サムネイル付きコマ一覧 -->
+                    <ListBox x:Name="FramesListBox"
+                             Grid.Row="3"
+                             ItemsSource="{Binding Frames}"
+                             SelectedItem="{Binding SelectedFrame, Mode=TwoWay}"
+                             VirtualizingPanel.IsVirtualizing="True"
+                             VirtualizingPanel.VirtualizationMode="Recycling"
+                             PreviewKeyDown="FramesListBox_PreviewKeyDown"
+                             Padding="4">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate>
+                                <Grid Opacity="{Binding ItemOpacity}">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="84" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+
+                                    <CheckBox Grid.Column="0"
+                                              IsChecked="{Binding IsEnabled, Mode=TwoWay}"
+                                              VerticalAlignment="Center"
+                                              Margin="2,0,8,0"
+                                              ToolTip="チェックを外すと合成から除外されます（Space キーでも切替）" />
+
+                                    <Border Grid.Column="1"
+                                            Width="76"
+                                            Height="52"
+                                            Background="#0E1015"
+                                            BorderBrush="{StaticResource BorderSubtleBrush}"
+                                            BorderThickness="1"
+                                            CornerRadius="3"
+                                            Margin="0,0,8,0">
+                                        <Image Source="{Binding Thumbnail}"
+                                               Stretch="Uniform"
+                                               RenderOptions.BitmapScalingMode="HighQuality" />
+                                    </Border>
+
+                                    <StackPanel Grid.Column="2" VerticalAlignment="Center">
+                                        <TextBlock Text="{Binding FileName}"
+                                                   FontSize="12"
+                                                   FontWeight="SemiBold"
+                                                   Foreground="{StaticResource TextPrimaryBrush}"
+                                                   TextTrimming="CharacterEllipsis"
+                                                   ToolTip="{Binding FilePath}" />
+
+                                        <StackPanel Orientation="Horizontal" Margin="0,2,0,0">
+                                            <TextBlock Text="{Binding IndexDisplay}"
+                                                       FontSize="11"
+                                                       Foreground="{StaticResource AccentBrush}"
+                                                       Margin="0,0,6,0" />
+                                            <TextBlock Text="{Binding DimensionsText}"
+                                                       FontSize="11"
+                                                       Foreground="{StaticResource TextMutedBrush}" />
+                                        </StackPanel>
+
+                                        <StackPanel Orientation="Horizontal" Margin="0,2,0,0">
+                                            <TextBlock Text="{Binding CapturedAtText}"
+                                                       FontSize="10.5"
+                                                       Foreground="{StaticResource TextMutedBrush}" />
+                                            <Border Background="#1F365C"
+                                                    CornerRadius="3"
+                                                    Padding="4,1"
+                                                    Margin="6,0,0,0"
+                                                    Visibility="{Binding IsReferenceFrame, Converter={StaticResource BoolToVis}}">
+                                                <TextBlock Text="基準"
+                                                           FontSize="10"
+                                                           FontWeight="SemiBold"
+                                                           Foreground="#8BB6FF" />
+                                            </Border>
+                                            <Border Background="#4A3416"
+                                                    CornerRadius="3"
+                                                    Padding="4,1"
+                                                    Margin="6,0,0,0"
+                                                    Visibility="{Binding IsResolutionMismatch, Converter={StaticResource BoolToVis}}">
+                                                <TextBlock Text="解像度不一致"
+                                                           FontSize="10"
+                                                           FontWeight="SemiBold"
+                                                           Foreground="{StaticResource WarningBrush}" />
+                                            </Border>
+                                        </StackPanel>
+                                    </StackPanel>
+                                </Grid>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
                 </Grid>
             </Border>
 
-            <!-- 中央ペイン：プレビュー領域 -->
+            <!-- 中央ペイン：プレビュー＆Before/After スライダー比較 -->
             <Border Grid.Column="2"
                     Background="{StaticResource BgPanelBrush}"
                     BorderBrush="{StaticResource BorderSubtleBrush}"
@@ -129,73 +278,217 @@
                         <RowDefinition Height="*" />
                     </Grid.RowDefinitions>
 
-                    <TextBlock Grid.Row="0"
-                               Text="プレビュー領域"
-                               FontSize="14"
-                               FontWeight="SemiBold"
-                               Foreground="{StaticResource TextPrimaryBrush}"
-                               Margin="0,0,0,10" />
+                    <!-- 表示モード切替バー -->
+                    <Grid Grid.Row="0" Margin="0,0,0,8">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
 
-                    <Border Grid.Row="1"
-                            Background="#0E1015"
-                            BorderBrush="{StaticResource BorderSubtleBrush}"
-                            BorderThickness="1"
-                            CornerRadius="4"
-                            Padding="16">
-                        <TextBlock Text="合成プレビュー・単体コマ確認・Before/After スライダー比較&#x0a;&#x0a;（Step 3 でズーム／パン対応ビューを実装予定）"
-                                   TextWrapping="Wrap"
+                        <StackPanel Grid.Column="0" Orientation="Horizontal">
+                            <RadioButton Content="単体コマ確認"
+                                         GroupName="PreviewModeGroup"
+                                         Style="{StaticResource PreviewModeTabStyle}"
+                                         IsChecked="{Binding IsSingleFrameMode, Mode=TwoWay}"
+                                         Margin="0,0,6,0" />
+                            <RadioButton Content="合成結果"
+                                         GroupName="PreviewModeGroup"
+                                         Style="{StaticResource PreviewModeTabStyle}"
+                                         IsChecked="{Binding IsCompositeMode, Mode=TwoWay}"
+                                         Margin="0,0,6,0" />
+                            <RadioButton Content="Before / After 比較"
+                                         GroupName="PreviewModeGroup"
+                                         Style="{StaticResource PreviewModeTabStyle}"
+                                         IsChecked="{Binding IsBeforeAfterMode, Mode=TwoWay}" />
+                        </StackPanel>
+
+                        <CheckBox Grid.Column="1"
+                                  Content="このコマを合成に含める"
+                                  IsChecked="{Binding SelectedFrame.IsEnabled, Mode=TwoWay}"
+                                  Visibility="{Binding CanToggleSelectedInSingleMode, Converter={StaticResource BoolToVis}}"
+                                  Margin="14,0,0,0"
+                                  VerticalAlignment="Center" />
+
+                        <TextBlock Grid.Column="2"
+                                   Text="{Binding CurrentPreviewInfo}"
+                                   FontSize="11.5"
                                    Foreground="{StaticResource TextMutedBrush}"
+                                   HorizontalAlignment="Right"
                                    VerticalAlignment="Center"
-                                   HorizontalAlignment="Center"
-                                   TextAlignment="Center"
-                                   FontSize="13" />
-                    </Border>
+                                   TextTrimming="CharacterEllipsis"
+                                   Margin="10,0,0,0" />
+                    </Grid>
+
+                    <views:ZoomPanCompareView Grid.Row="1"
+                                              DisplayMode="{Binding PreviewMode}"
+                                              SingleBitmap="{Binding SinglePreviewBitmap}"
+                                              CompositeBitmap="{Binding CompositeBitmap}"
+                                              ReferenceBitmap="{Binding ReferenceBitmap}"
+                                              SplitRatio="{Binding SplitRatio, Mode=TwoWay}"
+                                              EmptyHintText="{Binding EmptyHintText}" />
                 </Grid>
             </Border>
 
-            <!-- 右ペイン：合成・書き出し設定 -->
+            <!-- 右ペイン：合成＆書き出し設定 -->
             <Border Grid.Column="4"
                     Background="{StaticResource BgPanelBrush}"
                     BorderBrush="{StaticResource BorderSubtleBrush}"
                     BorderThickness="1"
                     CornerRadius="6"
                     Padding="12">
-                <StackPanel>
-                    <TextBlock Text="合成・書き出し設定"
-                               FontSize="14"
-                               FontWeight="SemiBold"
-                               Foreground="{StaticResource TextPrimaryBrush}"
-                               Margin="0,0,0,12" />
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <StackPanel>
+                        <TextBlock Text="合成・書き出し設定"
+                                   FontSize="14"
+                                   FontWeight="SemiBold"
+                                   Foreground="{StaticResource TextPrimaryBrush}"
+                                   Margin="0,0,0,10" />
 
-                    <Border Background="#141821"
-                            BorderBrush="{StaticResource BorderSubtleBrush}"
-                            BorderThickness="1"
-                            CornerRadius="4"
-                            Padding="12"
-                            Margin="0,0,0,10">
-                        <StackPanel>
-                            <TextBlock Text="合成モード（既定：比較明）"
-                                       FontSize="12"
-                                       FontWeight="SemiBold"
-                                       Foreground="{StaticResource TextPrimaryBrush}"
-                                       Margin="0,0,0,4" />
-                            <TextBlock Text="{Binding SelectedMode}"
-                                       FontSize="12"
-                                       Foreground="{StaticResource AccentBrush}" />
-                        </StackPanel>
-                    </Border>
+                        <!-- 合成設定カード -->
+                        <Border Background="{StaticResource BgCardBrush}"
+                                BorderBrush="{StaticResource BorderSubtleBrush}"
+                                BorderThickness="1"
+                                CornerRadius="5"
+                                Padding="12"
+                                Margin="0,0,0,10">
+                            <StackPanel>
+                                <TextBlock Text="合成設定"
+                                           FontSize="13"
+                                           FontWeight="SemiBold"
+                                           Foreground="{StaticResource TextPrimaryBrush}"
+                                           Margin="0,0,0,8" />
 
-                    <Border Background="#141821"
-                            BorderBrush="{StaticResource BorderSubtleBrush}"
-                            BorderThickness="1"
-                            CornerRadius="4"
-                            Padding="12">
-                        <TextBlock Text="出力形式（JPEG / PNG / 16bit TIFF）や EXIF 引き継ぎ設定は Step 2〜3 で実装予定です。"
-                                   TextWrapping="Wrap"
-                                   FontSize="12"
-                                   Foreground="{StaticResource TextMutedBrush}" />
-                    </Border>
-                </StackPanel>
+                                <TextBlock Text="合成モード"
+                                           FontSize="11.5"
+                                           Foreground="{StaticResource TextMutedBrush}"
+                                           Margin="0,0,0,4" />
+                                <ComboBox ItemsSource="{Binding ModeOptions}"
+                                          DisplayMemberPath="DisplayName"
+                                          SelectedValuePath="Value"
+                                          SelectedValue="{Binding SelectedMode}"
+                                          Margin="0,0,0,6" />
+
+                                <TextBlock Text="{Binding SelectedModeDescription}"
+                                           TextWrapping="Wrap"
+                                           FontSize="11"
+                                           Foreground="{StaticResource TextMutedBrush}"
+                                           Margin="0,0,0,10" />
+
+                                <CheckBox Content="EXIF 回転情報を自動補正"
+                                          IsChecked="{Binding AutoOrient, Mode=TwoWay}"
+                                          Margin="0,0,0,8" />
+
+                                <CheckBox Content="解像度不一致の画像をスキップ"
+                                          IsChecked="{Binding SkipMismatchedResolution, Mode=TwoWay}"
+                                          Margin="0,0,0,12" />
+
+                                <Grid Margin="0,0,0,10">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="8" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+
+                                    <Button Grid.Column="0"
+                                            Content="合成を開始"
+                                            Style="{StaticResource PrimaryButtonStyle}"
+                                            Padding="12,8"
+                                            Command="{Binding StartCompositeCommand}" />
+                                    <Button Grid.Column="2"
+                                            Content="キャンセル"
+                                            Style="{StaticResource DangerButtonStyle}"
+                                            Padding="10,8"
+                                            Command="{Binding CancelCompositeCommand}" />
+                                </Grid>
+
+                                <ProgressBar Minimum="0"
+                                             Maximum="100"
+                                             Value="{Binding ProgressValue, Mode=OneWay}"
+                                             Margin="0,0,0,6" />
+
+                                <TextBlock Text="{Binding ProgressText}"
+                                           FontSize="11"
+                                           Foreground="{StaticResource TextMutedBrush}"
+                                           TextTrimming="CharacterEllipsis" />
+                            </StackPanel>
+                        </Border>
+
+                        <!-- 書き出し設定カード -->
+                        <Border Background="{StaticResource BgCardBrush}"
+                                BorderBrush="{StaticResource BorderSubtleBrush}"
+                                BorderThickness="1"
+                                CornerRadius="5"
+                                Padding="12"
+                                Margin="0,0,0,10">
+                            <StackPanel>
+                                <TextBlock Text="書き出し設定"
+                                           FontSize="13"
+                                           FontWeight="SemiBold"
+                                           Foreground="{StaticResource TextPrimaryBrush}"
+                                           Margin="0,0,0,8" />
+
+                                <TextBlock Text="出力形式"
+                                           FontSize="11.5"
+                                           Foreground="{StaticResource TextMutedBrush}"
+                                           Margin="0,0,0,4" />
+                                <ComboBox ItemsSource="{Binding ExportFormatOptions}"
+                                          DisplayMemberPath="DisplayName"
+                                          SelectedValuePath="Value"
+                                          SelectedValue="{Binding SelectedExportFormat}"
+                                          Margin="0,0,0,10" />
+
+                                <StackPanel Visibility="{Binding IsJpegFormatSelected, Converter={StaticResource BoolToVis}}"
+                                            Margin="0,0,0,10">
+                                    <Grid Margin="0,0,0,4">
+                                        <TextBlock Text="JPEG 品質"
+                                                   FontSize="11.5"
+                                                   Foreground="{StaticResource TextMutedBrush}" />
+                                        <TextBlock Text="{Binding JpegQuality}"
+                                                   FontSize="11.5"
+                                                   FontWeight="SemiBold"
+                                                   Foreground="{StaticResource AccentBrush}"
+                                                   HorizontalAlignment="Right" />
+                                    </Grid>
+                                    <Slider Minimum="50"
+                                            Maximum="100"
+                                            TickFrequency="5"
+                                            IsSnapToTickEnabled="False"
+                                            Value="{Binding JpegQuality, Mode=TwoWay}" />
+                                </StackPanel>
+
+                                <CheckBox Content="基準コマの EXIF 情報を引き継ぐ"
+                                          IsChecked="{Binding PreserveExif, Mode=TwoWay}"
+                                          Margin="0,0,0,12" />
+
+                                <Button Content="合成結果を保存..."
+                                        Style="{StaticResource PrimaryButtonStyle}"
+                                        Padding="12,8"
+                                        Command="{Binding ExportCompositeCommand}" />
+                            </StackPanel>
+                        </Border>
+
+                        <!-- 操作ヒントカード -->
+                        <Border Background="{StaticResource BgCardBrush}"
+                                BorderBrush="{StaticResource BorderSubtleBrush}"
+                                BorderThickness="1"
+                                CornerRadius="5"
+                                Padding="12">
+                            <StackPanel>
+                                <TextBlock Text="操作ヒント"
+                                           FontSize="12.5"
+                                           FontWeight="SemiBold"
+                                           Foreground="{StaticResource TextPrimaryBrush}"
+                                           Margin="0,0,0,6" />
+                                <TextBlock Text="・画像やフォルダをウィンドウへドロップして追加&#x0a;・一覧で Space キーを押すと採用/除外を素早く切替&#x0a;・プレビューはホイールで拡大縮小、ドラッグで移動、ダブルクリックで画面フィット"
+                                           TextWrapping="Wrap"
+                                           FontSize="11"
+                                           LineHeight="17"
+                                           Foreground="{StaticResource TextMutedBrush}" />
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </ScrollViewer>
             </Border>
         </Grid>
 
@@ -215,13 +508,15 @@
                            Text="{Binding StatusMessage}"
                            FontSize="11.5"
                            Foreground="{StaticResource TextMutedBrush}"
-                           VerticalAlignment="Center" />
+                           VerticalAlignment="Center"
+                           TextTrimming="CharacterEllipsis" />
 
                 <TextBlock Grid.Column="1"
                            Text="{Binding VersionDisplay}"
                            FontSize="11.5"
                            Foreground="{StaticResource TextMutedBrush}"
-                           VerticalAlignment="Center" />
+                           VerticalAlignment="Center"
+                           Margin="12,0,0,0" />
             </Grid>
         </Border>
     </Grid>
