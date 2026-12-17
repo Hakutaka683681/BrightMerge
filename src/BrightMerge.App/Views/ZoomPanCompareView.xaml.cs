@@ -55,6 +55,12 @@ public partial class ZoomPanCompareView : UserControl
         typeof(ZoomPanCompareView),
         new PropertyMetadata("左ペインまたはこの画面へ画像・フォルダをドラッグ＆ドロップしてください", OnVisualInputsChanged));
 
+    public static readonly DependencyProperty BeforeLabelTextProperty = DependencyProperty.Register(
+        nameof(BeforeLabelText),
+        typeof(string),
+        typeof(ZoomPanCompareView),
+        new PropertyMetadata("Before（基準コマ）"));
+
     private readonly MatrixTransform _imageTransform = new();
     private bool _isPanning;
     private bool _isDraggingSplit;
@@ -103,6 +109,12 @@ public partial class ZoomPanCompareView : UserControl
     {
         get => (string)GetValue(EmptyHintTextProperty);
         set => SetValue(EmptyHintTextProperty, value);
+    }
+
+    public string BeforeLabelText
+    {
+        get => (string)GetValue(BeforeLabelTextProperty);
+        set => SetValue(BeforeLabelTextProperty, value);
     }
 
     public void FitToViewport()

@@ -310,6 +310,14 @@
                                   Margin="14,0,0,0"
                                   VerticalAlignment="Center" />
 
+                        <CheckBox Grid.Column="1"
+                                  Content="補正前と比較"
+                                  IsChecked="{Binding CompareBeforeGapFill, Mode=TwoWay}"
+                                  Visibility="{Binding CanCompareBeforeGapFill, Converter={StaticResource BoolToVis}}"
+                                  Margin="14,0,0,0"
+                                  VerticalAlignment="Center"
+                                  ToolTip="オンにすると隙間補正前と隙間補正後をスライダー比較します" />
+
                         <TextBlock Grid.Column="2"
                                    Text="{Binding CurrentPreviewInfo}"
                                    FontSize="11.5"
@@ -326,6 +334,7 @@
                                               CompositeBitmap="{Binding CompositeBitmap}"
                                               ReferenceBitmap="{Binding ReferenceBitmap}"
                                               SplitRatio="{Binding SplitRatio, Mode=TwoWay}"
+                                              BeforeLabelText="{Binding BeforeLabelText}"
                                               EmptyHintText="{Binding EmptyHintText}" />
                 </Grid>
             </Border>
@@ -381,9 +390,82 @@
 
                                 <CheckBox Content="解像度不一致の画像をスキップ"
                                           IsChecked="{Binding SkipMismatchedResolution, Mode=TwoWay}"
-                                          Margin="0,0,0,12" />
+                                          Margin="0,0,0,10" />
 
-                                <Grid Margin="0,0,0,10">
+                                <!-- インターバル隙間補正（比較明モード時のみ） -->
+                                <StackPanel Visibility="{Binding IsLightenModeSelected, Converter={StaticResource BoolToVis}}"
+                                            Margin="0,0,0,10">
+                                    <Border Height="1"
+                                            Background="{StaticResource BorderSubtleBrush}"
+                                            Margin="0,0,0,10" />
+
+                                    <CheckBox Content="インターバル隙間補正（Gap Filling）"
+                                              IsChecked="{Binding EnableGapFilling, Mode=TwoWay}"
+                                              Margin="0,0,0,8"
+                                              ToolTip="シャッター間隔や不要コマ除外による星の軌跡の途切れを補間します" />
+
+                                    <StackPanel Visibility="{Binding ShowGapFillParameters, Converter={StaticResource BoolToVis}}"
+                                                Margin="4,0,0,4">
+                                        <Grid Margin="0,0,0,2">
+                                            <TextBlock Text="最大隙間幅"
+                                                       FontSize="11"
+                                                       Foreground="{StaticResource TextMutedBrush}" />
+                                            <TextBlock Text="{Binding GapFillMaxSizeText}"
+                                                       FontSize="11"
+                                                       FontWeight="SemiBold"
+                                                       Foreground="{StaticResource AccentBrush}"
+                                                       HorizontalAlignment="Right" />
+                                        </Grid>
+                                        <Slider Minimum="2"
+                                                Maximum="48"
+                                                TickFrequency="2"
+                                                IsSnapToTickEnabled="True"
+                                                Value="{Binding GapFillMaxSize, Mode=TwoWay}"
+                                                Margin="0,0,0,8" />
+
+                                        <Grid Margin="0,0,0,2">
+                                            <TextBlock Text="検出感度（しきい値）"
+                                                       FontSize="11"
+                                                       Foreground="{StaticResource TextMutedBrush}" />
+                                            <TextBlock Text="{Binding GapFillThresholdText}"
+                                                       FontSize="11"
+                                                       FontWeight="SemiBold"
+                                                       Foreground="{StaticResource AccentBrush}"
+                                                       HorizontalAlignment="Right" />
+                                        </Grid>
+                                        <Slider Minimum="0.02"
+                                                Maximum="0.40"
+                                                SmallChange="0.01"
+                                                LargeChange="0.04"
+                                                Value="{Binding GapFillThreshold, Mode=TwoWay}"
+                                                Margin="0,0,0,8" />
+
+                                        <Grid Margin="0,0,0,2">
+                                            <TextBlock Text="補正強度"
+                                                       FontSize="11"
+                                                       Foreground="{StaticResource TextMutedBrush}" />
+                                            <TextBlock Text="{Binding GapFillStrengthText}"
+                                                       FontSize="11"
+                                                       FontWeight="SemiBold"
+                                                       Foreground="{StaticResource AccentBrush}"
+                                                       HorizontalAlignment="Right" />
+                                        </Grid>
+                                        <Slider Minimum="10"
+                                                Maximum="100"
+                                                TickFrequency="5"
+                                                IsSnapToTickEnabled="True"
+                                                Value="{Binding GapFillStrengthPercent, Mode=TwoWay}"
+                                                Margin="0,0,0,8" />
+                                    </StackPanel>
+
+                                    <Button Content="隙間補正を再適用"
+                                            Command="{Binding ReapplyGapFillCommand}"
+                                            Visibility="{Binding HasCompositeResult, Converter={StaticResource BoolToVis}}"
+                                            Padding="10,6"
+                                            ToolTip="画像を再読み込みせず、現在の合成結果に隙間補正設定を即座に反映します" />
+                                </StackPanel>
+
+                                <Grid Margin="0,2,0,10">
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="*" />
                                         <ColumnDefinition Width="8" />

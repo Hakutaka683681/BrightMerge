@@ -43,7 +43,7 @@ public sealed class CoreModelsTests
             .GetCustomAttribute<AssemblyInformationalVersionAttribute>();
 
         Assert.NotNull(infoAttr);
-        Assert.Equal("0.3.0", infoAttr.InformationalVersion);
+        Assert.Equal("0.4.0", infoAttr.InformationalVersion);
     }
 
     [Fact]

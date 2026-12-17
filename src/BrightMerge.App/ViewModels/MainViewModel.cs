@@ -22,20 +22,25 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
     private readonly FileDialogService _dialogService;
     private readonly ThumbnailCacheService _thumbnailService;
     private readonly IImageCompositor _compositor;
+    private readonly IGapFiller _gapFiller;
     private readonly IImageExporter _exporter;
     private readonly AppSettings _settings;
 
     private CancellationTokenSource? _compositeCts;
     private CancellationTokenSource? _singlePreviewCts;
     private CancellationTokenSource? _thumbnailCts;
-    private CompositeResult? _compositeResult;
+    private CompositeResult? _rawCompositeResult;
+    private CompositeResult? _gapFilledCompositeResult;
 
     private FrameItemViewModel? _selectedFrame;
     private PreviewDisplayMode _previewMode = PreviewDisplayMode.SingleFrame;
     private BitmapSource? _singlePreviewBitmap;
+    private BitmapSource? _rawCompositeBitmap;
     private BitmapSource? _compositeBitmap;
+    private BitmapSource? _referenceFrameBitmap;
     private BitmapSource? _referenceBitmap;
     private double _splitRatio = 0.5;
+    private bool _compareBeforeGapFill = true;
 
     private bool _isLoadingFiles;
     private bool _isCompositing;
@@ -51,6 +56,7 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
             new FileDialogService(),
             new ThumbnailCacheService(),
             new StreamingCompositor(),
+            new StarTrailGapFiller(),
             new MagickImageExporter())
     {
     }
@@ -60,12 +66,14 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         FileDialogService dialogService,
         ThumbnailCacheService thumbnailService,
         IImageCompositor compositor,
+        IGapFiller gapFiller,
         IImageExporter exporter)
     {
         _settingsService = settingsService ?? throw new ArgumentNullException(nameof(settingsService));
         _dialogService = dialogService ?? throw new ArgumentNullException(nameof(dialogService));
         _thumbnailService = thumbnailService ?? throw new ArgumentNullException(nameof(thumbnailService));
         _compositor = compositor ?? throw new ArgumentNullException(nameof(compositor));
+        _gapFiller = gapFiller ?? throw new ArgumentNullException(nameof(gapFiller));
         _exporter = exporter ?? throw new ArgumentNullException(nameof(exporter));
 
         _settings = _settingsService.Load();
@@ -100,6 +108,7 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         RemoveSelectedFrameCommand = new RelayCommand(RemoveSelectedFrame, () => !IsBusy && SelectedFrame is not null);
         StartCompositeCommand = new AsyncRelayCommand(StartCompositeAsync, () => !IsBusy && EnabledFrameCount > 0);
         CancelCompositeCommand = new RelayCommand(CancelComposite, () => IsCompositing);
+        ReapplyGapFillCommand = new AsyncRelayCommand(ReapplyGapFillAsync, () => !IsBusy && _rawCompositeResult is not null && IsLightenModeSelected);
         ExportCompositeCommand = new AsyncRelayCommand(ExportCompositeAsync, () => !IsBusy && HasCompositeResult);
     }
 
@@ -127,6 +136,8 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
 
     public RelayCommand CancelCompositeCommand { get; }
 
+    public AsyncRelayCommand ReapplyGapFillCommand { get; }
+
     public AsyncRelayCommand ExportCompositeCommand { get; }
 
     public AppSettings InitialSettings => _settings;
@@ -148,8 +159,89 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
             _settings.SelectedMode = value;
             OnPropertyChanged();
             OnPropertyChanged(nameof(SelectedModeDescription));
+            OnPropertyChanged(nameof(IsLightenModeSelected));
+            OnPropertyChanged(nameof(ShowGapFillParameters));
+            RaiseCommandsCanExecuteChanged();
         }
     }
+
+    public bool IsLightenModeSelected => SelectedMode == CompositeMode.Lighten;
+
+    public bool EnableGapFilling
+    {
+        get => _settings.EnableGapFilling;
+        set
+        {
+            if (_settings.EnableGapFilling == value)
+            {
+                return;
+            }
+
+            _settings.EnableGapFilling = value;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(ShowGapFillParameters));
+        }
+    }
+
+    public bool ShowGapFillParameters => IsLightenModeSelected && EnableGapFilling;
+
+    public int GapFillMaxSize
+    {
+        get => _settings.GapFillMaxSize;
+        set
+        {
+            var clamped = Math.Clamp(value, GapFillOptions.MinGapSize, GapFillOptions.MaxGapSizeLimit);
+            if (_settings.GapFillMaxSize == clamped)
+            {
+                return;
+            }
+
+            _settings.GapFillMaxSize = clamped;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(GapFillMaxSizeText));
+        }
+    }
+
+    public string GapFillMaxSizeText => $"{GapFillMaxSize} px";
+
+    public double GapFillThreshold
+    {
+        get => _settings.GapFillThreshold;
+        set
+        {
+            var clamped = Math.Round(Math.Clamp(value, GapFillOptions.MinThreshold, 0.40), 2);
+            if (Math.Abs(_settings.GapFillThreshold - clamped) < 1e-6)
+            {
+                return;
+            }
+
+            _settings.GapFillThreshold = clamped;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(GapFillThresholdText));
+        }
+    }
+
+    public string GapFillThresholdText => $"{GapFillThreshold:F2}";
+
+    public int GapFillStrengthPercent
+    {
+        get => (int)Math.Round(_settings.GapFillStrength * 100.0);
+        set
+        {
+            var clamped = Math.Clamp(value, 10, 100);
+            var normalized = clamped / 100.0;
+            if (Math.Abs(_settings.GapFillStrength - normalized) < 1e-6)
+            {
+                return;
+            }
+
+            _settings.GapFillStrength = normalized;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(GapFillStrengthText));
+        }
+    }
+
+    public string GapFillStrengthText => $"{GapFillStrengthPercent}%";
 
     public string SelectedModeDescription => SelectedMode switch
     {
@@ -303,6 +395,7 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
             OnPropertyChanged(nameof(IsCompositeMode));
             OnPropertyChanged(nameof(IsBeforeAfterMode));
             OnPropertyChanged(nameof(CanToggleSelectedInSingleMode));
+            OnPropertyChanged(nameof(CanCompareBeforeGapFill));
             OnPropertyChanged(nameof(EmptyHintText));
             OnPropertyChanged(nameof(CurrentPreviewInfo));
         }
@@ -346,6 +439,30 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
 
     public bool CanToggleSelectedInSingleMode => IsSingleFrameMode && HasSelectedFrame;
 
+    public bool HasGapFilledResult => _gapFilledCompositeResult is not null;
+
+    public bool CanCompareBeforeGapFill => IsBeforeAfterMode && HasGapFilledResult;
+
+    public bool CompareBeforeGapFill
+    {
+        get => _compareBeforeGapFill;
+        set
+        {
+            if (!SetProperty(ref _compareBeforeGapFill, value))
+            {
+                return;
+            }
+
+            UpdateReferenceBitmapForComparison();
+            OnPropertyChanged(nameof(CurrentPreviewInfo));
+        }
+    }
+
+    public string BeforeLabelText =>
+        CompareBeforeGapFill && HasGapFilledResult
+            ? "Before（隙間補正前）"
+            : "Before（基準コマ）";
+
     public BitmapSource? SinglePreviewBitmap
     {
         get => _singlePreviewBitmap;
@@ -381,10 +498,14 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
     {
         PreviewDisplayMode.SingleFrame when SelectedFrame is not null =>
             $"単体確認: {SelectedFrame.FileName} ({SelectedFrame.DimensionsText})",
-        PreviewDisplayMode.CompositeResult when _compositeResult is not null =>
-            $"合成結果: {_compositeResult.Width} × {_compositeResult.Height} / {_compositeResult.MergedFrameCount} 枚合成",
-        PreviewDisplayMode.BeforeAfterSplit when _compositeResult is not null =>
-            $"Before / After 比較: 基準コマ vs 合成結果（{_compositeResult.MergedFrameCount} 枚）",
+        PreviewDisplayMode.CompositeResult when ActiveCompositeResult is not null =>
+            HasGapFilledResult
+                ? $"合成結果（隙間補正済）: {ActiveCompositeResult.Width} × {ActiveCompositeResult.Height} / {ActiveCompositeResult.MergedFrameCount} 枚合成"
+                : $"合成結果: {ActiveCompositeResult.Width} × {ActiveCompositeResult.Height} / {ActiveCompositeResult.MergedFrameCount} 枚合成",
+        PreviewDisplayMode.BeforeAfterSplit when ActiveCompositeResult is not null =>
+            HasGapFilledResult && CompareBeforeGapFill
+                ? $"Before / After 比較: 隙間補正前 vs 補正後（{ActiveCompositeResult.MergedFrameCount} 枚）"
+                : $"Before / After 比較: 基準コマ vs 合成結果（{ActiveCompositeResult.MergedFrameCount} 枚）",
         _ => string.Empty
     };
 
@@ -429,7 +550,9 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
 
     public bool IsBusy => IsLoadingFiles || IsCompositing || IsExporting;
 
-    public bool HasCompositeResult => _compositeResult is not null;
+    private CompositeResult? ActiveCompositeResult => _gapFilledCompositeResult ?? _rawCompositeResult;
+
+    public bool HasCompositeResult => ActiveCompositeResult is not null;
 
     public int EnabledFrameCount => Frames.Count(static f => f.IsEnabled);
 
@@ -550,8 +673,7 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         _singlePreviewCts?.Dispose();
         _thumbnailCts?.Cancel();
         _thumbnailCts?.Dispose();
-        _compositeResult?.Dispose();
-        _compositeResult = null;
+        ReplaceCompositeResults(null, null);
         _thumbnailService.Dispose();
         _disposed = true;
     }
@@ -584,7 +706,9 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         SelectedFrame = null;
         SinglePreviewBitmap = null;
 
-        ReplaceCompositeResult(null);
+        ReplaceCompositeResults(null, null);
+        _rawCompositeBitmap = null;
+        _referenceFrameBitmap = null;
         CompositeBitmap = null;
         ReferenceBitmap = null;
 
@@ -691,37 +815,64 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
 
         try
         {
-            var result = (CompositeResult)await _compositor.ComposeAsync(frameModels, options, progress, token);
+            var rawResult = (CompositeResult)await _compositor.ComposeAsync(frameModels, options, progress, token);
 
             ProgressText = "プレビュー画像を生成中...";
-            var finalBitmap = await Task.Run(
-                () => WpfBitmapHelper.CreateFrozenBitmap(result.Width, result.Height, result.ToBgra32Bytes()),
+            var rawBitmap = await Task.Run(
+                () => WpfBitmapHelper.CreateFrozenBitmap(rawResult.Width, rawResult.Height, rawResult.ToBgra32Bytes()),
                 token);
 
+            CompositeResult? gapFilledResult = null;
+            BitmapSource finalDisplayBitmap = rawBitmap;
+            var filledPixels = 0;
+
+            if (SelectedMode == CompositeMode.Lighten && EnableGapFilling)
+            {
+                ProgressText = "インターバル隙間補正を適用中...";
+                var gapOutput = await _gapFiller.ApplyAsync(rawResult, BuildGapFillOptions(), token);
+                gapFilledResult = gapOutput.Result;
+                filledPixels = gapOutput.FilledPixelCount;
+                finalDisplayBitmap = await Task.Run(
+                    () => WpfBitmapHelper.CreateFrozenBitmap(
+                        gapFilledResult.Width,
+                        gapFilledResult.Height,
+                        gapFilledResult.ToBgra32Bytes()),
+                    token);
+            }
+
             BitmapSource? refBitmap = null;
-            if (!string.IsNullOrWhiteSpace(result.ReferenceFramePath) &&
-                File.Exists(result.ReferenceFramePath))
+            if (!string.IsNullOrWhiteSpace(rawResult.ReferenceFramePath) &&
+                File.Exists(rawResult.ReferenceFramePath))
             {
                 var refBuffer = await ImagePreviewLoader.LoadBgraAsync(
-                    result.ReferenceFramePath,
+                    rawResult.ReferenceFramePath,
                     AutoOrient,
                     maxDimension: 0,
                     token);
                 refBitmap = WpfBitmapHelper.CreateFrozenBitmap(refBuffer.Width, refBuffer.Height, refBuffer.Pixels);
             }
 
-            ReplaceCompositeResult(result);
-            CompositeBitmap = finalBitmap;
-            ReferenceBitmap = refBitmap;
+            ReplaceCompositeResults(rawResult, gapFilledResult);
+            _rawCompositeBitmap = rawBitmap;
+            _referenceFrameBitmap = refBitmap;
+            CompositeBitmap = finalDisplayBitmap;
+            UpdateReferenceBitmapForComparison();
 
             stopwatch.Stop();
             ProgressValue = 100;
-            ProgressText = $"完了: {result.MergedFrameCount} 枚合成 ({stopwatch.Elapsed.TotalSeconds:F1} 秒)";
+            ProgressText = gapFilledResult is not null
+                ? $"完了: {rawResult.MergedFrameCount} 枚合成＋隙間補正 {filledPixels:N0} px ({stopwatch.Elapsed.TotalSeconds:F1} 秒)"
+                : $"完了: {rawResult.MergedFrameCount} 枚合成 ({stopwatch.Elapsed.TotalSeconds:F1} 秒)";
             OnPropertyChanged(nameof(CurrentPreviewInfo));
 
-            StatusMessage = result.SkippedFiles.Count > 0
-                ? $"合成完了（{result.MergedFrameCount} 枚 / 解像度不一致スキップ {result.SkippedFiles.Count} 枚 / {stopwatch.Elapsed.TotalSeconds:F1} 秒）"
-                : $"合成完了（{result.MergedFrameCount} 枚 / {stopwatch.Elapsed.TotalSeconds:F1} 秒）";
+            var skipInfo = rawResult.SkippedFiles.Count > 0
+                ? $" / 解像度不一致スキップ {rawResult.SkippedFiles.Count} 枚"
+                : string.Empty;
+            var gapInfo = gapFilledResult is not null
+                ? $" / 隙間補正 {filledPixels:N0} px"
+                : string.Empty;
+
+            StatusMessage = $"合成完了（{rawResult.MergedFrameCount} 枚{skipInfo}{gapInfo} / {stopwatch.Elapsed.TotalSeconds:F1} 秒）";
         }
         catch (OperationCanceledException)
         {
@@ -750,9 +901,70 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         ProgressText = "キャンセル要求を送信中...";
     }
 
+    private async Task ReapplyGapFillAsync()
+    {
+        if (_rawCompositeResult is null || !IsLightenModeSelected)
+        {
+            return;
+        }
+
+        if (!EnableGapFilling)
+        {
+            ReplaceGapFilledResult(null);
+            CompositeBitmap = _rawCompositeBitmap;
+            UpdateReferenceBitmapForComparison();
+            OnPropertyChanged(nameof(CurrentPreviewInfo));
+            StatusMessage = "隙間補正を解除しました（元の比較明合成を表示中）。";
+            return;
+        }
+
+        IsCompositing = true;
+        ProgressValue = 50;
+        ProgressText = "インターバル隙間補正を再適用中...";
+        StatusMessage = "インターバル隙間補正を再計算しています...";
+
+        var sw = Stopwatch.StartNew();
+        try
+        {
+            var gapOutput = await _gapFiller.ApplyAsync(_rawCompositeResult, BuildGapFillOptions());
+            var filledBitmap = await Task.Run(() =>
+                WpfBitmapHelper.CreateFrozenBitmap(
+                    gapOutput.Result.Width,
+                    gapOutput.Result.Height,
+                    gapOutput.Result.ToBgra32Bytes()));
+
+            ReplaceGapFilledResult(gapOutput.Result);
+            CompositeBitmap = filledBitmap;
+            UpdateReferenceBitmapForComparison();
+
+            if (PreviewMode == PreviewDisplayMode.SingleFrame)
+            {
+                PreviewMode = PreviewDisplayMode.CompositeResult;
+            }
+
+            sw.Stop();
+            ProgressValue = 100;
+            ProgressText = $"隙間補正完了: {gapOutput.FilledPixelCount:N0} px ({sw.Elapsed.TotalSeconds:F1} 秒)";
+            OnPropertyChanged(nameof(CurrentPreviewInfo));
+            StatusMessage = $"隙間補正を再適用しました（補間 {gapOutput.FilledPixelCount:N0} px / {sw.Elapsed.TotalSeconds:F1} 秒）";
+        }
+        catch (Exception ex)
+        {
+            ProgressValue = 0;
+            ProgressText = "隙間補正エラー";
+            StatusMessage = $"隙間補正エラー: {ex.Message}";
+            MessageBox.Show(ex.Message, "隙間補正エラー", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+        finally
+        {
+            IsCompositing = false;
+        }
+    }
+
     private async Task ExportCompositeAsync()
     {
-        if (_compositeResult is null)
+        var exportTarget = ActiveCompositeResult;
+        if (exportTarget is null)
         {
             return;
         }
@@ -778,10 +990,10 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
                 Format = SelectedExportFormat,
                 JpegQuality = JpegQuality,
                 PreserveExif = PreserveExif,
-                ReferenceExifSourcePath = _compositeResult.ReferenceFramePath
+                ReferenceExifSourcePath = exportTarget.ReferenceFramePath
             };
 
-            await _exporter.ExportAsync(_compositeResult, outputPath, exportOptions);
+            await _exporter.ExportAsync(exportTarget, outputPath, exportOptions);
 
             _settings.LastExportDirectory = Path.GetDirectoryName(outputPath);
             _settingsService.Save(_settings);
@@ -919,12 +1131,60 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         }
     }
 
-    private void ReplaceCompositeResult(CompositeResult? next)
+    private GapFillOptions BuildGapFillOptions() => new()
     {
-        var previous = _compositeResult;
-        _compositeResult = next;
-        previous?.Dispose();
+        Enabled = EnableGapFilling,
+        MaxGapSize = GapFillMaxSize,
+        Threshold = (float)GapFillThreshold,
+        Strength = GapFillStrengthPercent / 100.0f
+    };
+
+    private void UpdateReferenceBitmapForComparison()
+    {
+        ReferenceBitmap = CompareBeforeGapFill && _gapFilledCompositeResult is not null && _rawCompositeBitmap is not null
+            ? _rawCompositeBitmap
+            : _referenceFrameBitmap;
+        OnPropertyChanged(nameof(BeforeLabelText));
+    }
+
+    private void ReplaceCompositeResults(CompositeResult? nextRaw, CompositeResult? nextGapFilled)
+    {
+        var prevGap = _gapFilledCompositeResult;
+        var prevRaw = _rawCompositeResult;
+
+        _gapFilledCompositeResult = nextGapFilled;
+        _rawCompositeResult = nextRaw;
+
+        if (!ReferenceEquals(prevGap, nextGapFilled))
+        {
+            prevGap?.Dispose();
+        }
+
+        if (!ReferenceEquals(prevRaw, nextRaw))
+        {
+            prevRaw?.Dispose();
+        }
+
         OnPropertyChanged(nameof(HasCompositeResult));
+        OnPropertyChanged(nameof(HasGapFilledResult));
+        OnPropertyChanged(nameof(CanCompareBeforeGapFill));
+        OnPropertyChanged(nameof(BeforeLabelText));
+        RaiseCommandsCanExecuteChanged();
+    }
+
+    private void ReplaceGapFilledResult(CompositeResult? nextGapFilled)
+    {
+        var prevGap = _gapFilledCompositeResult;
+        _gapFilledCompositeResult = nextGapFilled;
+        if (!ReferenceEquals(prevGap, nextGapFilled))
+        {
+            prevGap?.Dispose();
+        }
+
+        OnPropertyChanged(nameof(HasCompositeResult));
+        OnPropertyChanged(nameof(HasGapFilledResult));
+        OnPropertyChanged(nameof(CanCompareBeforeGapFill));
+        OnPropertyChanged(nameof(BeforeLabelText));
         RaiseCommandsCanExecuteChanged();
     }
 
@@ -945,6 +1205,7 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         RemoveSelectedFrameCommand.RaiseCanExecuteChanged();
         StartCompositeCommand.RaiseCanExecuteChanged();
         CancelCompositeCommand.RaiseCanExecuteChanged();
+        ReapplyGapFillCommand.RaiseCanExecuteChanged();
         ExportCompositeCommand.RaiseCanExecuteChanged();
     }
 }

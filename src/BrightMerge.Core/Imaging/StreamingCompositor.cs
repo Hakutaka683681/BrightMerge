@@ -122,7 +122,7 @@ public sealed class StreamingCompositor : IImageCompositor
             throw new InvalidOperationException("合成可能な有効フレームを処理できませんでした。");
         }
 
-        return new CompositeResult(
+        var rawResult = new CompositeResult(
             refWidth,
             refHeight,
             mergedCount,
@@ -130,6 +130,15 @@ public sealed class StreamingCompositor : IImageCompositor
             referenceFramePath,
             accumulator,
             referenceExifBytes);
+
+        if (options.Mode == CompositeMode.Lighten && options.GapFill.Enabled)
+        {
+            var filled = new StarTrailGapFiller().Apply(rawResult, options.GapFill, cancellationToken);
+            rawResult.Dispose();
+            return filled.Result;
+        }
+
+        return rawResult;
     }
 
     private static void BlendImageByStrips(

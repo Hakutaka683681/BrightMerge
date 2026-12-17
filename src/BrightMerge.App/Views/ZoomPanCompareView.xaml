@@ -142,7 +142,7 @@
                             BorderThickness="1"
                             CornerRadius="4"
                             Padding="8,4">
-                        <TextBlock Text="Before（基準コマ）"
+                        <TextBlock Text="{Binding BeforeLabelText, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                    FontSize="11.5"
                                    FontWeight="SemiBold"
                                    Foreground="{StaticResource TextPrimaryBrush}" />

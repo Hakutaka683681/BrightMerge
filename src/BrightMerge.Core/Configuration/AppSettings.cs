@@ -43,6 +43,18 @@ public sealed class AppSettings
     /// <summary>メインウィンドウが最大化されていたかどうか。</summary>
     public bool IsMaximized { get; set; }
 
+    /// <summary>比較明合成時にインターバル隙間補正を有効にするかどうか。</summary>
+    public bool EnableGapFilling { get; set; }
+
+    /// <summary>インターバル隙間補正の最大隙間幅（合計ピクセル距離 2〜48）。</summary>
+    public int GapFillMaxSize { get; set; } = 16;
+
+    /// <summary>インターバル隙間補正の検出感度しきい値（0.02〜0.50）。</summary>
+    public double GapFillThreshold { get; set; } = 0.10;
+
+    /// <summary>インターバル隙間補正の適用強度（0.10〜1.00）。</summary>
+    public double GapFillStrength { get; set; } = 1.0;
+
     /// <summary>
     /// 不正な値や範囲外の値を安全な既定範囲へ正規化します。
     /// </summary>
@@ -73,6 +85,26 @@ public sealed class AppSettings
         if (double.IsNaN(WindowHeight) || double.IsInfinity(WindowHeight) || WindowHeight < 640)
         {
             WindowHeight = 840;
+        }
+
+        GapFillMaxSize = Math.Clamp(GapFillMaxSize, GapFillOptions.MinGapSize, GapFillOptions.MaxGapSizeLimit);
+
+        if (double.IsNaN(GapFillThreshold) || double.IsInfinity(GapFillThreshold))
+        {
+            GapFillThreshold = 0.10;
+        }
+        else
+        {
+            GapFillThreshold = Math.Clamp(GapFillThreshold, GapFillOptions.MinThreshold, GapFillOptions.MaxThreshold);
+        }
+
+        if (double.IsNaN(GapFillStrength) || double.IsInfinity(GapFillStrength))
+        {
+            GapFillStrength = 1.0;
+        }
+        else
+        {
+            GapFillStrength = Math.Clamp(GapFillStrength, GapFillOptions.MinStrength, GapFillOptions.MaxStrength);
         }
     }
 }

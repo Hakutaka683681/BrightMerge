@@ -40,7 +40,11 @@ public sealed class PortableSettingsStoreTests : IDisposable
             LastExportDirectory = @"C:\Stars\Output",
             WindowWidth = 1440,
             WindowHeight = 900,
-            IsMaximized = true
+            IsMaximized = true,
+            EnableGapFilling = true,
+            GapFillMaxSize = 24,
+            GapFillThreshold = 0.12,
+            GapFillStrength = 0.75
         };
 
         var saved = PortableSettingsStore.TrySave(path, original);
@@ -60,6 +64,10 @@ public sealed class PortableSettingsStoreTests : IDisposable
         Assert.Equal(1440, loaded.WindowWidth);
         Assert.Equal(900, loaded.WindowHeight);
         Assert.True(loaded.IsMaximized);
+        Assert.True(loaded.EnableGapFilling);
+        Assert.Equal(24, loaded.GapFillMaxSize);
+        Assert.Equal(0.12, loaded.GapFillThreshold, precision: 4);
+        Assert.Equal(0.75, loaded.GapFillStrength, precision: 4);
     }
 
     [Fact]
@@ -88,7 +96,10 @@ public sealed class PortableSettingsStoreTests : IDisposable
             ExportFormat = (ExportFormat)999,
             JpegQuality = 500,
             WindowWidth = 200,
-            WindowHeight = double.NaN
+            WindowHeight = double.NaN,
+            GapFillMaxSize = 999,
+            GapFillThreshold = 5.0,
+            GapFillStrength = -1.0
         };
 
         settings.Normalize();
@@ -99,5 +110,8 @@ public sealed class PortableSettingsStoreTests : IDisposable
         Assert.Equal(100, settings.JpegQuality);
         Assert.Equal(1360, settings.WindowWidth);
         Assert.Equal(840, settings.WindowHeight);
+        Assert.Equal(GapFillOptions.MaxGapSizeLimit, settings.GapFillMaxSize);
+        Assert.Equal(GapFillOptions.MaxThreshold, settings.GapFillThreshold, precision: 4);
+        Assert.Equal(GapFillOptions.MinStrength, settings.GapFillStrength, precision: 4);
     }
 }
