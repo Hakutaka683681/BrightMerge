@@ -106,6 +106,7 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         EnableAllCommand = new RelayCommand(() => SetAllFramesEnabled(true), () => !IsBusy && Frames.Count > 0);
         DisableAllCommand = new RelayCommand(() => SetAllFramesEnabled(false), () => !IsBusy && Frames.Count > 0);
         RemoveSelectedFrameCommand = new RelayCommand(RemoveSelectedFrame, () => !IsBusy && SelectedFrame is not null);
+        ResetPresetDefaultsCommand = new RelayCommand(ResetPresetDefaults, () => !IsBusy);
         StartCompositeCommand = new AsyncRelayCommand(StartCompositeAsync, () => !IsBusy && EnabledFrameCount > 0);
         CancelCompositeCommand = new RelayCommand(CancelComposite, () => IsCompositing);
         ReapplyGapFillCommand = new AsyncRelayCommand(ReapplyGapFillAsync, () => !IsBusy && _rawCompositeResult is not null && IsLightenModeSelected);
@@ -113,6 +114,8 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
     }
 
     public ObservableCollection<FrameItemViewModel> Frames { get; } = [];
+
+    public IReadOnlyList<ScenePresetDefinition> ScenePresets => ScenePresetCatalog.All;
 
     public IReadOnlyList<OptionItem<CompositeMode>> ModeOptions { get; }
 
@@ -132,6 +135,8 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
 
     public RelayCommand RemoveSelectedFrameCommand { get; }
 
+    public RelayCommand ResetPresetDefaultsCommand { get; }
+
     public AsyncRelayCommand StartCompositeCommand { get; }
 
     public RelayCommand CancelCompositeCommand { get; }
@@ -145,6 +150,72 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
     public string WindowTitle => $"{AppInfoService.ProductName} v{AppInfoService.Version}";
 
     public string VersionDisplay => $"v{AppInfoService.Version}";
+
+    public ScenePresetType SelectedPreset
+    {
+        get => _settings.SelectedPreset;
+        set
+        {
+            if (_settings.SelectedPreset == value)
+            {
+                return;
+            }
+
+            _settings.SelectedPreset = value;
+            NotifyPresetSelectionChanged();
+            ApplyPresetDefaults(value, isReset: false);
+        }
+    }
+
+    public bool IsStarTrailPreset
+    {
+        get => SelectedPreset == ScenePresetType.StarTrail;
+        set
+        {
+            if (value)
+            {
+                SelectedPreset = ScenePresetType.StarTrail;
+            }
+        }
+    }
+
+    public bool IsFireworksPreset
+    {
+        get => SelectedPreset == ScenePresetType.Fireworks;
+        set
+        {
+            if (value)
+            {
+                SelectedPreset = ScenePresetType.Fireworks;
+            }
+        }
+    }
+
+    public bool IsLightTrailPreset
+    {
+        get => SelectedPreset == ScenePresetType.LightTrail;
+        set
+        {
+            if (value)
+            {
+                SelectedPreset = ScenePresetType.LightTrail;
+            }
+        }
+    }
+
+    public bool IsLongExposurePreset
+    {
+        get => SelectedPreset == ScenePresetType.LongExposure;
+        set
+        {
+            if (value)
+            {
+                SelectedPreset = ScenePresetType.LongExposure;
+            }
+        }
+    }
+
+    public ScenePresetDefinition ActivePresetDefinition => ScenePresetCatalog.GetDefault(SelectedPreset);
 
     public CompositeMode SelectedMode
     {
@@ -166,6 +237,28 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
     }
 
     public bool IsLightenModeSelected => SelectedMode == CompositeMode.Lighten;
+
+    public double LightenThreshold
+    {
+        get => _settings.LightenThreshold;
+        set
+        {
+            var clamped = Math.Round(Math.Clamp(value, 0.0, 0.60), 2);
+            if (Math.Abs(_settings.LightenThreshold - clamped) < 1e-6)
+            {
+                return;
+            }
+
+            _settings.LightenThreshold = clamped;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(LightenThresholdText));
+        }
+    }
+
+    public string LightenThresholdText =>
+        LightenThreshold <= 0.0
+            ? "無効 (0.00)"
+            : $"{LightenThreshold:F2}";
 
     public bool EnableGapFilling
     {
@@ -517,6 +610,7 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
             if (SetProperty(ref _isLoadingFiles, value))
             {
                 OnPropertyChanged(nameof(IsBusy));
+                OnPropertyChanged(nameof(IsNotBusy));
                 RaiseCommandsCanExecuteChanged();
             }
         }
@@ -530,6 +624,7 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
             if (SetProperty(ref _isCompositing, value))
             {
                 OnPropertyChanged(nameof(IsBusy));
+                OnPropertyChanged(nameof(IsNotBusy));
                 RaiseCommandsCanExecuteChanged();
             }
         }
@@ -543,12 +638,15 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
             if (SetProperty(ref _isExporting, value))
             {
                 OnPropertyChanged(nameof(IsBusy));
+                OnPropertyChanged(nameof(IsNotBusy));
                 RaiseCommandsCanExecuteChanged();
             }
         }
     }
 
     public bool IsBusy => IsLoadingFiles || IsCompositing || IsExporting;
+
+    public bool IsNotBusy => !IsBusy;
 
     private CompositeResult? ActiveCompositeResult => _gapFilledCompositeResult ?? _rawCompositeResult;
 
@@ -788,6 +886,8 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         var options = new CompositeOptions
         {
             Mode = SelectedMode,
+            Preset = SelectedPreset,
+            LightenThreshold = (float)LightenThreshold,
             AutoOrient = AutoOrient,
             SkipMismatchedResolution = SkipMismatchedResolution,
             PreviewCallback = snapshot =>
@@ -1195,6 +1295,36 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
             : Path.GetDirectoryName(firstDroppedPath);
     }
 
+    private void ResetPresetDefaults()
+    {
+        ApplyPresetDefaults(SelectedPreset, isReset: true);
+    }
+
+    private void ApplyPresetDefaults(ScenePresetType presetType, bool isReset)
+    {
+        var preset = ScenePresetCatalog.GetDefault(presetType);
+        SelectedMode = preset.DefaultMode;
+        LightenThreshold = preset.DefaultLightenThreshold;
+        EnableGapFilling = preset.DefaultEnableGapFilling;
+        GapFillMaxSize = preset.DefaultGapFillMaxSize;
+        GapFillThreshold = preset.DefaultGapFillThreshold;
+        GapFillStrengthPercent = (int)Math.Round(preset.DefaultGapFillStrength * 100.0f);
+
+        StatusMessage = isReset
+            ? $"「{preset.DisplayName}」プリセットの推奨設定へ戻しました。"
+            : $"用途プリセットを「{preset.DisplayName}」へ切り替えました。";
+    }
+
+    private void NotifyPresetSelectionChanged()
+    {
+        OnPropertyChanged(nameof(SelectedPreset));
+        OnPropertyChanged(nameof(IsStarTrailPreset));
+        OnPropertyChanged(nameof(IsFireworksPreset));
+        OnPropertyChanged(nameof(IsLightTrailPreset));
+        OnPropertyChanged(nameof(IsLongExposurePreset));
+        OnPropertyChanged(nameof(ActivePresetDefinition));
+    }
+
     private void RaiseCommandsCanExecuteChanged()
     {
         AddFilesCommand.RaiseCanExecuteChanged();
@@ -1203,6 +1333,7 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         EnableAllCommand.RaiseCanExecuteChanged();
         DisableAllCommand.RaiseCanExecuteChanged();
         RemoveSelectedFrameCommand.RaiseCanExecuteChanged();
+        ResetPresetDefaultsCommand.RaiseCanExecuteChanged();
         StartCompositeCommand.RaiseCanExecuteChanged();
         CancelCompositeCommand.RaiseCanExecuteChanged();
         ReapplyGapFillCommand.RaiseCanExecuteChanged();

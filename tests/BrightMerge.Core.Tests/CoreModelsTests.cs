@@ -12,6 +12,7 @@ public sealed class CoreModelsTests
 
         Assert.Equal(CompositeMode.Lighten, options.Mode);
         Assert.Equal(ScenePresetType.StarTrail, options.Preset);
+        Assert.Equal(0.0f, options.LightenThreshold);
         Assert.True(options.AutoOrient);
         Assert.True(options.SkipMismatchedResolution);
     }
@@ -43,17 +44,44 @@ public sealed class CoreModelsTests
             .GetCustomAttribute<AssemblyInformationalVersionAttribute>();
 
         Assert.NotNull(infoAttr);
-        Assert.Equal("0.4.0", infoAttr.InformationalVersion);
+        Assert.Equal("0.5.0", infoAttr.InformationalVersion);
     }
 
     [Fact]
     public void ScenePresetCatalog_ReturnsExpectedDefaults()
     {
         var star = ScenePresetCatalog.GetDefault(ScenePresetType.StarTrail);
+        var fireworks = ScenePresetCatalog.GetDefault(ScenePresetType.Fireworks);
+        var lightTrail = ScenePresetCatalog.GetDefault(ScenePresetType.LightTrail);
         var longExp = ScenePresetCatalog.GetDefault(ScenePresetType.LongExposure);
 
         Assert.Equal(4, ScenePresetCatalog.All.Count);
+
         Assert.Equal(CompositeMode.Lighten, star.DefaultMode);
+        Assert.True(star.DefaultEnableGapFilling);
+        Assert.Equal(0.0f, star.DefaultLightenThreshold, precision: 4);
+
+        Assert.Equal(CompositeMode.Lighten, fireworks.DefaultMode);
+        Assert.False(fireworks.DefaultEnableGapFilling);
+        Assert.Equal(0.15f, fireworks.DefaultLightenThreshold, precision: 4);
+
+        Assert.Equal(CompositeMode.Lighten, lightTrail.DefaultMode);
+        Assert.False(lightTrail.DefaultEnableGapFilling);
+        Assert.Equal(12, lightTrail.DefaultGapFillMaxSize);
+        Assert.Equal(0.12f, lightTrail.DefaultLightenThreshold, precision: 4);
+
         Assert.Equal(CompositeMode.Average, longExp.DefaultMode);
+        Assert.False(longExp.DefaultEnableGapFilling);
+        Assert.Equal(0.0f, longExp.DefaultLightenThreshold, precision: 4);
+
+        var starOpts = ScenePresetCatalog.CreateCompositeOptions(ScenePresetType.StarTrail);
+        Assert.Equal(ScenePresetType.StarTrail, starOpts.Preset);
+        Assert.Equal(CompositeMode.Lighten, starOpts.Mode);
+        Assert.True(starOpts.GapFill.Enabled);
+
+        var fwOpts = ScenePresetCatalog.CreateCompositeOptions(ScenePresetType.Fireworks);
+        Assert.Equal(ScenePresetType.Fireworks, fwOpts.Preset);
+        Assert.Equal(0.15f, fwOpts.LightenThreshold, precision: 4);
+        Assert.False(fwOpts.GapFill.Enabled);
     }
 }

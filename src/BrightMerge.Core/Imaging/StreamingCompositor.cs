@@ -49,6 +49,10 @@ public sealed class StreamingCompositor : IImageCompositor
         var skippedFiles = new List<string>();
         var previewWatch = Stopwatch.StartNew();
 
+        var lightenThreshold = float.IsNaN(options.LightenThreshold) || float.IsInfinity(options.LightenThreshold)
+            ? 0.0f
+            : Math.Clamp(options.LightenThreshold, 0.0f, CompositeOptions.MaxLightenThreshold);
+
         foreach (var frame in enabledFrames)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -97,6 +101,7 @@ public sealed class StreamingCompositor : IImageCompositor
                 refHeight,
                 mergedCount,
                 options.Mode,
+                lightenThreshold,
                 cancellationToken);
 
             mergedCount++;
@@ -148,6 +153,7 @@ public sealed class StreamingCompositor : IImageCompositor
         int height,
         int currentMergedCount,
         CompositeMode mode,
+        float lightenThreshold,
         CancellationToken cancellationToken)
     {
         using var pixels = image.GetPixelsUnsafe();
@@ -173,7 +179,15 @@ public sealed class StreamingCompositor : IImageCompositor
             }
             else
             {
-                BlendSubsequentStrip(strip, accumulator, stripBaseOffset, rows, rowElements, mode, invNewCount);
+                BlendSubsequentStrip(
+                    strip,
+                    accumulator,
+                    stripBaseOffset,
+                    rows,
+                    rowElements,
+                    mode,
+                    invNewCount,
+                    lightenThreshold);
             }
         }
     }
@@ -203,7 +217,8 @@ public sealed class StreamingCompositor : IImageCompositor
         int rows,
         int rowElements,
         CompositeMode mode,
-        float invNewCount)
+        float invNewCount,
+        float lightenThreshold)
     {
         Parallel.For(0, rows, localY =>
         {
@@ -213,12 +228,46 @@ public sealed class StreamingCompositor : IImageCompositor
             switch (mode)
             {
                 case CompositeMode.Lighten:
-                    for (var i = 0; i < rowElements; i++)
+                    if (lightenThreshold <= 0.0f)
                     {
-                        var val = strip[srcRow + i] * InvMax16;
-                        if (val > accumulator[dstRow + i])
+                        for (var i = 0; i < rowElements; i++)
                         {
-                            accumulator[dstRow + i] = val;
+                            var val = strip[srcRow + i] * InvMax16;
+                            if (val > accumulator[dstRow + i])
+                            {
+                                accumulator[dstRow + i] = val;
+                            }
+                        }
+                    }
+                    else
+                    {
+                        for (var i = 0; i < rowElements; i += 3)
+                        {
+                            var r = strip[srcRow + i] * InvMax16;
+                            var g = strip[srcRow + i + 1] * InvMax16;
+                            var b = strip[srcRow + i + 2] * InvMax16;
+                            var lum = 0.299f * r + 0.587f * g + 0.114f * b;
+
+                            if (lum < lightenThreshold)
+                            {
+                                continue;
+                            }
+
+                            var di = dstRow + i;
+                            if (r > accumulator[di])
+                            {
+                                accumulator[di] = r;
+                            }
+
+                            if (g > accumulator[di + 1])
+                            {
+                                accumulator[di + 1] = g;
+                            }
+
+                            if (b > accumulator[di + 2])
+                            {
+                                accumulator[di + 2] = b;
+                            }
                         }
                     }
                     break;

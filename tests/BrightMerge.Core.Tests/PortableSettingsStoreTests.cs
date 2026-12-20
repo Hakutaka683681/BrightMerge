@@ -29,7 +29,9 @@ public sealed class PortableSettingsStoreTests : IDisposable
         var path = Path.Combine(_tempDir, "settings.json");
         var original = new AppSettings
         {
+            SelectedPreset = ScenePresetType.Fireworks,
             SelectedMode = CompositeMode.Average,
+            LightenThreshold = 0.15,
             SortOrder = FrameSortOrder.CapturedAtAscending,
             AutoOrient = false,
             SkipMismatchedResolution = false,
@@ -52,7 +54,9 @@ public sealed class PortableSettingsStoreTests : IDisposable
         Assert.True(File.Exists(path));
 
         var loaded = PortableSettingsStore.Load(path);
+        Assert.Equal(ScenePresetType.Fireworks, loaded.SelectedPreset);
         Assert.Equal(CompositeMode.Average, loaded.SelectedMode);
+        Assert.Equal(0.15, loaded.LightenThreshold, precision: 4);
         Assert.Equal(FrameSortOrder.CapturedAtAscending, loaded.SortOrder);
         Assert.False(loaded.AutoOrient);
         Assert.False(loaded.SkipMismatchedResolution);
@@ -91,7 +95,9 @@ public sealed class PortableSettingsStoreTests : IDisposable
     {
         var settings = new AppSettings
         {
+            SelectedPreset = (ScenePresetType)999,
             SelectedMode = (CompositeMode)999,
+            LightenThreshold = 2.5,
             SortOrder = (FrameSortOrder)999,
             ExportFormat = (ExportFormat)999,
             JpegQuality = 500,
@@ -104,7 +110,9 @@ public sealed class PortableSettingsStoreTests : IDisposable
 
         settings.Normalize();
 
+        Assert.Equal(ScenePresetType.StarTrail, settings.SelectedPreset);
         Assert.Equal(CompositeMode.Lighten, settings.SelectedMode);
+        Assert.Equal(CompositeOptions.MaxLightenThreshold, settings.LightenThreshold, precision: 4);
         Assert.Equal(FrameSortOrder.FileNameAscending, settings.SortOrder);
         Assert.Equal(ExportFormat.Jpeg, settings.ExportFormat);
         Assert.Equal(100, settings.JpegQuality);

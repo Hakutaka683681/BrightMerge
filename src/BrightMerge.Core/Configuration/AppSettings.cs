@@ -7,8 +7,14 @@ namespace BrightMerge.Core.Configuration;
 /// </summary>
 public sealed class AppSettings
 {
+    /// <summary>選択中の用途プリセット。</summary>
+    public ScenePresetType SelectedPreset { get; set; } = ScenePresetType.StarTrail;
+
     /// <summary>選択中の合成アルゴリズム。</summary>
     public CompositeMode SelectedMode { get; set; } = CompositeMode.Lighten;
+
+    /// <summary>比較明合成時の明部しきい値（0.00〜0.80）。</summary>
+    public double LightenThreshold { get; set; } = 0.0;
 
     /// <summary>読み込み画像の並び替え順。</summary>
     public FrameSortOrder SortOrder { get; set; } = FrameSortOrder.FileNameAscending;
@@ -60,9 +66,23 @@ public sealed class AppSettings
     /// </summary>
     public void Normalize()
     {
+        if (!Enum.IsDefined(SelectedPreset))
+        {
+            SelectedPreset = ScenePresetType.StarTrail;
+        }
+
         if (!Enum.IsDefined(SelectedMode))
         {
             SelectedMode = CompositeMode.Lighten;
+        }
+
+        if (double.IsNaN(LightenThreshold) || double.IsInfinity(LightenThreshold))
+        {
+            LightenThreshold = 0.0;
+        }
+        else
+        {
+            LightenThreshold = Math.Clamp(LightenThreshold, 0.0, CompositeOptions.MaxLightenThreshold);
         }
 
         if (!Enum.IsDefined(SortOrder))

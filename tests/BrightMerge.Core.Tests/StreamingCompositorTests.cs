@@ -44,6 +44,56 @@ public sealed class StreamingCompositorTests : IDisposable
     }
 
     [Fact]
+    public async Task ComposeAsync_LightenWithThreshold_KeepsBaseBackgroundCleanAndStacksHighlights()
+    {
+        var basePath = CreateSolidPng("lt_base.png", 4, 2, 20, 20, 20);
+        var overlayPath = Path.Combine(_tempDir, "lt_overlay.png");
+        var data = new byte[4 * 2 * 3];
+        for (var i = 0; i < data.Length; i += 3)
+        {
+            // Left half / top row: slightly brighter smoke/background (45,45,45 -> lum ~0.176 < 0.30)
+            // Pixel (3, 1): bright firework highlight (230,210,190 -> lum ~0.838 >= 0.30)
+            data[i] = 45;
+            data[i + 1] = 45;
+            data[i + 2] = 45;
+        }
+
+        var highlightIndex = (1 * 4 + 3) * 3;
+        data[highlightIndex] = 230;
+        data[highlightIndex + 1] = 210;
+        data[highlightIndex + 2] = 190;
+
+        var readSettings = new PixelReadSettings(4, 2, StorageType.Char, PixelMapping.RGB);
+        using (var overlay = new MagickImage())
+        {
+            overlay.ReadPixels(data, readSettings);
+            overlay.Format = MagickFormat.Png;
+            overlay.Depth = 8;
+            overlay.Write(overlayPath);
+        }
+
+        using var result = (CompositeResult)await _compositor.ComposeAsync(
+            [new ImageFrame(basePath), new ImageFrame(overlayPath)],
+            new CompositeOptions
+            {
+                Mode = CompositeMode.Lighten,
+                LightenThreshold = 0.30f
+            });
+
+        var bgra = result.ToBgra32Bytes();
+        // Background pixel (0, 0) remains at base (20, 20, 20)
+        Assert.InRange(bgra[0], 19, 21);
+        Assert.InRange(bgra[1], 19, 21);
+        Assert.InRange(bgra[2], 19, 21);
+
+        // Highlight pixel (3, 1) picks up (230, 210, 190)
+        var hi = (1 * 4 + 3) * 4;
+        Assert.InRange(bgra[hi], 189, 191);
+        Assert.InRange(bgra[hi + 1], 209, 211);
+        Assert.InRange(bgra[hi + 2], 229, 231);
+    }
+
+    [Fact]
     public async Task ComposeAsync_Darken_PicksMinPerChannelAcrossFrames()
     {
         var f1 = CreateSolidPng("d1.png", 4, 4, 200, 120, 50);
