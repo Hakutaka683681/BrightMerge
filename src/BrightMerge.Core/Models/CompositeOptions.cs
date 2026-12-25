@@ -32,6 +32,9 @@ public sealed class CompositeOptions
     /// <summary>リアルタイムプレビュー生成時の長辺最大ピクセル数（既定値：1600）。</summary>
     public int MaxLivePreviewDimension { get; set; } = 1600;
 
+    /// <summary>比較明合成時に適用する彗星モード（フェード合成）設定。</summary>
+    public CometOptions Comet { get; set; } = new();
+
     /// <summary>比較明合成後に適用するインターバル隙間補正設定。</summary>
     public GapFillOptions GapFill { get; set; } = new();
 }

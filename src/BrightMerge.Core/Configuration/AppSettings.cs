@@ -49,6 +49,18 @@ public sealed class AppSettings
     /// <summary>メインウィンドウが最大化されていたかどうか。</summary>
     public bool IsMaximized { get; set; }
 
+    /// <summary>比較明合成時に彗星モード（フェード合成）を有効にするかどうか。</summary>
+    public bool EnableCometMode { get; set; }
+
+    /// <summary>彗星モードのフェード方向。</summary>
+    public CometFadeDirection CometDirection { get; set; } = CometFadeDirection.TailToHead;
+
+    /// <summary>彗星モードの減衰率（フェード強度 0.10〜1.00）。</summary>
+    public double CometFadeStrength { get; set; } = CometOptions.DefaultStrength;
+
+    /// <summary>彗星モードの減衰カーブ（0.50〜3.00）。</summary>
+    public double CometFadeCurve { get; set; } = CometOptions.DefaultCurve;
+
     /// <summary>比較明合成時にインターバル隙間補正を有効にするかどうか。</summary>
     public bool EnableGapFilling { get; set; }
 
@@ -105,6 +117,29 @@ public sealed class AppSettings
         if (double.IsNaN(WindowHeight) || double.IsInfinity(WindowHeight) || WindowHeight < 640)
         {
             WindowHeight = 840;
+        }
+
+        if (!Enum.IsDefined(CometDirection))
+        {
+            CometDirection = CometFadeDirection.TailToHead;
+        }
+
+        if (double.IsNaN(CometFadeStrength) || double.IsInfinity(CometFadeStrength))
+        {
+            CometFadeStrength = CometOptions.DefaultStrength;
+        }
+        else
+        {
+            CometFadeStrength = Math.Clamp(CometFadeStrength, CometOptions.MinStrength, CometOptions.MaxStrength);
+        }
+
+        if (double.IsNaN(CometFadeCurve) || double.IsInfinity(CometFadeCurve))
+        {
+            CometFadeCurve = CometOptions.DefaultCurve;
+        }
+        else
+        {
+            CometFadeCurve = Math.Clamp(CometFadeCurve, CometOptions.MinCurve, CometOptions.MaxCurve);
         }
 
         GapFillMaxSize = Math.Clamp(GapFillMaxSize, GapFillOptions.MinGapSize, GapFillOptions.MaxGapSizeLimit);

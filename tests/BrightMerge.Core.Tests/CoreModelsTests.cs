@@ -13,6 +13,7 @@ public sealed class CoreModelsTests
         Assert.Equal(CompositeMode.Lighten, options.Mode);
         Assert.Equal(ScenePresetType.StarTrail, options.Preset);
         Assert.Equal(0.0f, options.LightenThreshold);
+        Assert.False(options.Comet.Enabled);
         Assert.True(options.AutoOrient);
         Assert.True(options.SkipMismatchedResolution);
     }
@@ -44,7 +45,7 @@ public sealed class CoreModelsTests
             .GetCustomAttribute<AssemblyInformationalVersionAttribute>();
 
         Assert.NotNull(infoAttr);
-        Assert.Equal("0.5.0", infoAttr.InformationalVersion);
+        Assert.Equal("0.6.0", infoAttr.InformationalVersion);
     }
 
     [Fact]

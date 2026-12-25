@@ -41,6 +41,7 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
     private BitmapSource? _referenceBitmap;
     private double _splitRatio = 0.5;
     private bool _compareBeforeGapFill = true;
+    private bool _lastCompositeUsedComet;
 
     private bool _isLoadingFiles;
     private bool _isCompositing;
@@ -86,6 +87,13 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
             new(CompositeMode.Screen, "スクリーン（淡い光の強調）")
         ];
 
+        CometDirectionOptions =
+        [
+            new(CometFadeDirection.TailToHead, "先頭→末尾へ明るく（標準彗星）"),
+            new(CometFadeDirection.HeadToTail, "先頭→末尾へ減衰（逆彗星）"),
+            new(CometFadeDirection.BothEnds, "両端フェード（中央が最明）")
+        ];
+
         SortOrderOptions =
         [
             new(FrameSortOrder.FileNameAscending, "ファイル名順"),
@@ -118,6 +126,8 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
     public IReadOnlyList<ScenePresetDefinition> ScenePresets => ScenePresetCatalog.All;
 
     public IReadOnlyList<OptionItem<CompositeMode>> ModeOptions { get; }
+
+    public IReadOnlyList<OptionItem<CometFadeDirection>> CometDirectionOptions { get; }
 
     public IReadOnlyList<OptionItem<FrameSortOrder>> SortOrderOptions { get; }
 
@@ -231,6 +241,7 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
             OnPropertyChanged();
             OnPropertyChanged(nameof(SelectedModeDescription));
             OnPropertyChanged(nameof(IsLightenModeSelected));
+            OnPropertyChanged(nameof(ShowCometParameters));
             OnPropertyChanged(nameof(ShowGapFillParameters));
             RaiseCommandsCanExecuteChanged();
         }
@@ -259,6 +270,78 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         LightenThreshold <= 0.0
             ? "無効 (0.00)"
             : $"{LightenThreshold:F2}";
+
+    public bool EnableCometMode
+    {
+        get => _settings.EnableCometMode;
+        set
+        {
+            if (_settings.EnableCometMode == value)
+            {
+                return;
+            }
+
+            _settings.EnableCometMode = value;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(ShowCometParameters));
+        }
+    }
+
+    public bool ShowCometParameters => IsLightenModeSelected && EnableCometMode;
+
+    public CometFadeDirection SelectedCometDirection
+    {
+        get => _settings.CometDirection;
+        set
+        {
+            if (_settings.CometDirection == value)
+            {
+                return;
+            }
+
+            _settings.CometDirection = value;
+            OnPropertyChanged();
+        }
+    }
+
+    public int CometFadeStrengthPercent
+    {
+        get => (int)Math.Round(_settings.CometFadeStrength * 100.0);
+        set
+        {
+            var clamped = Math.Clamp(value, 10, 100);
+            var normalized = clamped / 100.0;
+            if (Math.Abs(_settings.CometFadeStrength - normalized) < 1e-6)
+            {
+                return;
+            }
+
+            _settings.CometFadeStrength = normalized;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(CometFadeStrengthText));
+        }
+    }
+
+    public string CometFadeStrengthText => $"{CometFadeStrengthPercent}%";
+
+    public double CometFadeCurve
+    {
+        get => _settings.CometFadeCurve;
+        set
+        {
+            var clamped = Math.Round(Math.Clamp(value, CometOptions.MinCurve, CometOptions.MaxCurve), 2);
+            if (Math.Abs(_settings.CometFadeCurve - clamped) < 1e-6)
+            {
+                return;
+            }
+
+            _settings.CometFadeCurve = clamped;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(CometFadeCurveText));
+        }
+    }
+
+    public string CometFadeCurveText => $"{CometFadeCurve:F2}";
 
     public bool EnableGapFilling
     {
@@ -592,9 +675,7 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         PreviewDisplayMode.SingleFrame when SelectedFrame is not null =>
             $"単体確認: {SelectedFrame.FileName} ({SelectedFrame.DimensionsText})",
         PreviewDisplayMode.CompositeResult when ActiveCompositeResult is not null =>
-            HasGapFilledResult
-                ? $"合成結果（隙間補正済）: {ActiveCompositeResult.Width} × {ActiveCompositeResult.Height} / {ActiveCompositeResult.MergedFrameCount} 枚合成"
-                : $"合成結果: {ActiveCompositeResult.Width} × {ActiveCompositeResult.Height} / {ActiveCompositeResult.MergedFrameCount} 枚合成",
+            BuildCompositePreviewInfo(ActiveCompositeResult),
         PreviewDisplayMode.BeforeAfterSplit when ActiveCompositeResult is not null =>
             HasGapFilledResult && CompareBeforeGapFill
                 ? $"Before / After 比較: 隙間補正前 vs 補正後（{ActiveCompositeResult.MergedFrameCount} 枚）"
@@ -805,6 +886,7 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         SinglePreviewBitmap = null;
 
         ReplaceCompositeResults(null, null);
+        _lastCompositeUsedComet = false;
         _rawCompositeBitmap = null;
         _referenceFrameBitmap = null;
         CompositeBitmap = null;
@@ -883,11 +965,14 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
 
         var stopwatch = Stopwatch.StartNew();
 
+        var usedComet = SelectedMode == CompositeMode.Lighten && EnableCometMode;
+
         var options = new CompositeOptions
         {
             Mode = SelectedMode,
             Preset = SelectedPreset,
             LightenThreshold = (float)LightenThreshold,
+            Comet = BuildCometOptions(),
             AutoOrient = AutoOrient,
             SkipMismatchedResolution = SkipMismatchedResolution,
             PreviewCallback = snapshot =>
@@ -953,6 +1038,7 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
             }
 
             ReplaceCompositeResults(rawResult, gapFilledResult);
+            _lastCompositeUsedComet = usedComet;
             _rawCompositeBitmap = rawBitmap;
             _referenceFrameBitmap = refBitmap;
             CompositeBitmap = finalDisplayBitmap;
@@ -960,19 +1046,21 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
 
             stopwatch.Stop();
             ProgressValue = 100;
+            var cometProgressSuffix = usedComet ? "＋彗星フェード" : string.Empty;
             ProgressText = gapFilledResult is not null
-                ? $"完了: {rawResult.MergedFrameCount} 枚合成＋隙間補正 {filledPixels:N0} px ({stopwatch.Elapsed.TotalSeconds:F1} 秒)"
-                : $"完了: {rawResult.MergedFrameCount} 枚合成 ({stopwatch.Elapsed.TotalSeconds:F1} 秒)";
+                ? $"完了: {rawResult.MergedFrameCount} 枚合成{cometProgressSuffix}＋隙間補正 {filledPixels:N0} px ({stopwatch.Elapsed.TotalSeconds:F1} 秒)"
+                : $"完了: {rawResult.MergedFrameCount} 枚合成{cometProgressSuffix} ({stopwatch.Elapsed.TotalSeconds:F1} 秒)";
             OnPropertyChanged(nameof(CurrentPreviewInfo));
 
             var skipInfo = rawResult.SkippedFiles.Count > 0
                 ? $" / 解像度不一致スキップ {rawResult.SkippedFiles.Count} 枚"
                 : string.Empty;
+            var cometInfo = usedComet ? " / 彗星モード" : string.Empty;
             var gapInfo = gapFilledResult is not null
                 ? $" / 隙間補正 {filledPixels:N0} px"
                 : string.Empty;
 
-            StatusMessage = $"合成完了（{rawResult.MergedFrameCount} 枚{skipInfo}{gapInfo} / {stopwatch.Elapsed.TotalSeconds:F1} 秒）";
+            StatusMessage = $"合成完了（{rawResult.MergedFrameCount} 枚{cometInfo}{skipInfo}{gapInfo} / {stopwatch.Elapsed.TotalSeconds:F1} 秒）";
         }
         catch (OperationCanceledException)
         {
@@ -1231,6 +1319,27 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         }
     }
 
+    private string BuildCompositePreviewInfo(CompositeResult result)
+    {
+        var label = (_lastCompositeUsedComet, HasGapFilledResult) switch
+        {
+            (true, true) => "合成結果（彗星・隙間補正済）",
+            (true, false) => "合成結果（彗星モード）",
+            (false, true) => "合成結果（隙間補正済）",
+            _ => "合成結果"
+        };
+
+        return $"{label}: {result.Width} × {result.Height} / {result.MergedFrameCount} 枚合成";
+    }
+
+    private CometOptions BuildCometOptions() => new()
+    {
+        Enabled = EnableCometMode,
+        Direction = SelectedCometDirection,
+        FadeStrength = CometFadeStrengthPercent / 100.0f,
+        FadeCurve = (float)CometFadeCurve
+    };
+
     private GapFillOptions BuildGapFillOptions() => new()
     {
         Enabled = EnableGapFilling,
@@ -1305,6 +1414,10 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         var preset = ScenePresetCatalog.GetDefault(presetType);
         SelectedMode = preset.DefaultMode;
         LightenThreshold = preset.DefaultLightenThreshold;
+        EnableCometMode = false;
+        SelectedCometDirection = CometFadeDirection.TailToHead;
+        CometFadeStrengthPercent = (int)Math.Round(CometOptions.DefaultStrength * 100.0f);
+        CometFadeCurve = CometOptions.DefaultCurve;
         EnableGapFilling = preset.DefaultEnableGapFilling;
         GapFillMaxSize = preset.DefaultGapFillMaxSize;
         GapFillThreshold = preset.DefaultGapFillThreshold;

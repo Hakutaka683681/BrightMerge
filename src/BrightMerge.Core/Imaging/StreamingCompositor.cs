@@ -53,8 +53,13 @@ public sealed class StreamingCompositor : IImageCompositor
             ? 0.0f
             : Math.Clamp(options.LightenThreshold, 0.0f, CompositeOptions.MaxLightenThreshold);
 
-        foreach (var frame in enabledFrames)
+        var cometOptions = options.Mode == CompositeMode.Lighten && options.Comet.Enabled
+            ? options.Comet.Clone()
+            : null;
+
+        for (var frameIndex = 0; frameIndex < enabledFrames.Count; frameIndex++)
         {
+            var frame = enabledFrames[frameIndex];
             cancellationToken.ThrowIfCancellationRequested();
 
             using var image = new MagickImage(frame.FilePath);
@@ -94,6 +99,10 @@ public sealed class StreamingCompositor : IImageCompositor
                     $"解像度が基準画像（{refWidth}x{refHeight}）と一致しません: {frame.FileName}（{width}x{height}）。");
             }
 
+            var frameWeight = cometOptions is not null
+                ? cometOptions.ComputeFrameWeight(frameIndex, enabledFrames.Count)
+                : 1.0f;
+
             BlendImageByStrips(
                 image,
                 accumulator,
@@ -102,6 +111,7 @@ public sealed class StreamingCompositor : IImageCompositor
                 mergedCount,
                 options.Mode,
                 lightenThreshold,
+                frameWeight,
                 cancellationToken);
 
             mergedCount++;
@@ -154,6 +164,7 @@ public sealed class StreamingCompositor : IImageCompositor
         int currentMergedCount,
         CompositeMode mode,
         float lightenThreshold,
+        float frameWeight,
         CancellationToken cancellationToken)
     {
         using var pixels = image.GetPixelsUnsafe();
@@ -175,7 +186,15 @@ public sealed class StreamingCompositor : IImageCompositor
 
             if (currentMergedCount == 0)
             {
-                CopyFirstFrameStrip(strip, accumulator, stripBaseOffset, rows, rowElements);
+                CopyFirstFrameStrip(
+                    strip,
+                    accumulator,
+                    stripBaseOffset,
+                    rows,
+                    rowElements,
+                    mode,
+                    lightenThreshold,
+                    frameWeight);
             }
             else
             {
@@ -187,7 +206,8 @@ public sealed class StreamingCompositor : IImageCompositor
                     rowElements,
                     mode,
                     invNewCount,
-                    lightenThreshold);
+                    lightenThreshold,
+                    frameWeight);
             }
         }
     }
@@ -197,15 +217,66 @@ public sealed class StreamingCompositor : IImageCompositor
         float[] accumulator,
         int stripBaseOffset,
         int rows,
-        int rowElements)
+        int rowElements,
+        CompositeMode mode,
+        float lightenThreshold,
+        float frameWeight)
     {
+        if (mode != CompositeMode.Lighten || frameWeight >= 1.0f)
+        {
+            Parallel.For(0, rows, localY =>
+            {
+                var srcRow = localY * rowElements;
+                var dstRow = stripBaseOffset + srcRow;
+                for (var i = 0; i < rowElements; i++)
+                {
+                    accumulator[dstRow + i] = strip[srcRow + i] * InvMax16;
+                }
+            });
+            return;
+        }
+
+        if (lightenThreshold <= 0.0f)
+        {
+            var scaledInvMax16 = InvMax16 * frameWeight;
+            Parallel.For(0, rows, localY =>
+            {
+                var srcRow = localY * rowElements;
+                var dstRow = stripBaseOffset + srcRow;
+                for (var i = 0; i < rowElements; i++)
+                {
+                    accumulator[dstRow + i] = strip[srcRow + i] * scaledInvMax16;
+                }
+            });
+            return;
+        }
+
+        // 明部しきい値が有効な場合、基準フレームの暗い背景・前景は後続フレームで無視されるため等倍で保持し、
+        // しきい値以上の明部画素（星など）にのみフェード重みを掛ける。
         Parallel.For(0, rows, localY =>
         {
             var srcRow = localY * rowElements;
             var dstRow = stripBaseOffset + srcRow;
-            for (var i = 0; i < rowElements; i++)
+            for (var i = 0; i < rowElements; i += 3)
             {
-                accumulator[dstRow + i] = strip[srcRow + i] * InvMax16;
+                var r = strip[srcRow + i] * InvMax16;
+                var g = strip[srcRow + i + 1] * InvMax16;
+                var b = strip[srcRow + i + 2] * InvMax16;
+                var lum = 0.299f * r + 0.587f * g + 0.114f * b;
+
+                var di = dstRow + i;
+                if (lum < lightenThreshold)
+                {
+                    accumulator[di] = r;
+                    accumulator[di + 1] = g;
+                    accumulator[di + 2] = b;
+                }
+                else
+                {
+                    accumulator[di] = r * frameWeight;
+                    accumulator[di + 1] = g * frameWeight;
+                    accumulator[di + 2] = b * frameWeight;
+                }
             }
         });
     }
@@ -218,7 +289,8 @@ public sealed class StreamingCompositor : IImageCompositor
         int rowElements,
         CompositeMode mode,
         float invNewCount,
-        float lightenThreshold)
+        float lightenThreshold,
+        float frameWeight)
     {
         Parallel.For(0, rows, localY =>
         {
@@ -230,9 +302,10 @@ public sealed class StreamingCompositor : IImageCompositor
                 case CompositeMode.Lighten:
                     if (lightenThreshold <= 0.0f)
                     {
+                        var scale = frameWeight >= 1.0f ? InvMax16 : InvMax16 * frameWeight;
                         for (var i = 0; i < rowElements; i++)
                         {
-                            var val = strip[srcRow + i] * InvMax16;
+                            var val = strip[srcRow + i] * scale;
                             if (val > accumulator[dstRow + i])
                             {
                                 accumulator[dstRow + i] = val;
@@ -253,20 +326,24 @@ public sealed class StreamingCompositor : IImageCompositor
                                 continue;
                             }
 
+                            var wr = r * frameWeight;
+                            var wg = g * frameWeight;
+                            var wb = b * frameWeight;
+
                             var di = dstRow + i;
-                            if (r > accumulator[di])
+                            if (wr > accumulator[di])
                             {
-                                accumulator[di] = r;
+                                accumulator[di] = wr;
                             }
 
-                            if (g > accumulator[di + 1])
+                            if (wg > accumulator[di + 1])
                             {
-                                accumulator[di + 1] = g;
+                                accumulator[di + 1] = wg;
                             }
 
-                            if (b > accumulator[di + 2])
+                            if (wb > accumulator[di + 2])
                             {
-                                accumulator[di + 2] = b;
+                                accumulator[di + 2] = wb;
                             }
                         }
                     }

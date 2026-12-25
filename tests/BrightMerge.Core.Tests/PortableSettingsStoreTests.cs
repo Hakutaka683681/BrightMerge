@@ -43,6 +43,10 @@ public sealed class PortableSettingsStoreTests : IDisposable
             WindowWidth = 1440,
             WindowHeight = 900,
             IsMaximized = true,
+            EnableCometMode = true,
+            CometDirection = CometFadeDirection.BothEnds,
+            CometFadeStrength = 0.70,
+            CometFadeCurve = 2.25,
             EnableGapFilling = true,
             GapFillMaxSize = 24,
             GapFillThreshold = 0.12,
@@ -68,6 +72,10 @@ public sealed class PortableSettingsStoreTests : IDisposable
         Assert.Equal(1440, loaded.WindowWidth);
         Assert.Equal(900, loaded.WindowHeight);
         Assert.True(loaded.IsMaximized);
+        Assert.True(loaded.EnableCometMode);
+        Assert.Equal(CometFadeDirection.BothEnds, loaded.CometDirection);
+        Assert.Equal(0.70, loaded.CometFadeStrength, precision: 4);
+        Assert.Equal(2.25, loaded.CometFadeCurve, precision: 4);
         Assert.True(loaded.EnableGapFilling);
         Assert.Equal(24, loaded.GapFillMaxSize);
         Assert.Equal(0.12, loaded.GapFillThreshold, precision: 4);
@@ -103,6 +111,9 @@ public sealed class PortableSettingsStoreTests : IDisposable
             JpegQuality = 500,
             WindowWidth = 200,
             WindowHeight = double.NaN,
+            CometDirection = (CometFadeDirection)999,
+            CometFadeStrength = 9.0,
+            CometFadeCurve = double.NaN,
             GapFillMaxSize = 999,
             GapFillThreshold = 5.0,
             GapFillStrength = -1.0
@@ -118,6 +129,9 @@ public sealed class PortableSettingsStoreTests : IDisposable
         Assert.Equal(100, settings.JpegQuality);
         Assert.Equal(1360, settings.WindowWidth);
         Assert.Equal(840, settings.WindowHeight);
+        Assert.Equal(CometFadeDirection.TailToHead, settings.CometDirection);
+        Assert.Equal(CometOptions.MaxStrength, settings.CometFadeStrength, precision: 4);
+        Assert.Equal(CometOptions.DefaultCurve, settings.CometFadeCurve, precision: 4);
         Assert.Equal(GapFillOptions.MaxGapSizeLimit, settings.GapFillMaxSize);
         Assert.Equal(GapFillOptions.MaxThreshold, settings.GapFillThreshold, precision: 4);
         Assert.Equal(GapFillOptions.MinStrength, settings.GapFillStrength, precision: 4);

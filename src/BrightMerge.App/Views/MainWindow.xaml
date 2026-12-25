@@ -492,6 +492,72 @@
                                                Foreground="{StaticResource TextMutedBrush}"
                                                Margin="0,0,0,10" />
 
+                                    <Border Height="1"
+                                            Background="{StaticResource BorderSubtleBrush}"
+                                            Margin="0,0,0,10" />
+
+                                    <CheckBox Content="彗星モード（Comet / フェード合成）"
+                                              IsChecked="{Binding EnableCometMode, Mode=TwoWay}"
+                                              Margin="0,0,0,8"
+                                              ToolTip="星の軌跡の先端から尾にかけて滑らかに減衰させて彗星のように表現します" />
+
+                                    <StackPanel Visibility="{Binding ShowCometParameters, Converter={StaticResource BoolToVis}}"
+                                                Margin="4,0,0,8">
+                                        <TextBlock Text="フェード方向"
+                                                   FontSize="11"
+                                                   Foreground="{StaticResource TextMutedBrush}"
+                                                   Margin="0,0,0,3" />
+                                        <ComboBox ItemsSource="{Binding CometDirectionOptions}"
+                                                  DisplayMemberPath="DisplayName"
+                                                  SelectedValuePath="Value"
+                                                  SelectedValue="{Binding SelectedCometDirection}"
+                                                  Margin="0,0,0,8" />
+
+                                        <Grid Margin="0,0,0,2">
+                                            <TextBlock Text="減衰率（フェード強度）"
+                                                       FontSize="11"
+                                                       Foreground="{StaticResource TextMutedBrush}" />
+                                            <TextBlock Text="{Binding CometFadeStrengthText}"
+                                                       FontSize="11"
+                                                       FontWeight="SemiBold"
+                                                       Foreground="{StaticResource AccentBrush}"
+                                                       HorizontalAlignment="Right" />
+                                        </Grid>
+                                        <Slider Minimum="10"
+                                                Maximum="100"
+                                                TickFrequency="5"
+                                                IsSnapToTickEnabled="True"
+                                                Value="{Binding CometFadeStrengthPercent, Mode=TwoWay}"
+                                                Margin="0,0,0,8" />
+
+                                        <Grid Margin="0,0,0,2">
+                                            <TextBlock Text="尾の減衰カーブ"
+                                                       FontSize="11"
+                                                       Foreground="{StaticResource TextMutedBrush}" />
+                                            <TextBlock Text="{Binding CometFadeCurveText}"
+                                                       FontSize="11"
+                                                       FontWeight="SemiBold"
+                                                       Foreground="{StaticResource AccentBrush}"
+                                                       HorizontalAlignment="Right" />
+                                        </Grid>
+                                        <Slider Minimum="0.50"
+                                                Maximum="3.00"
+                                                SmallChange="0.10"
+                                                LargeChange="0.25"
+                                                Value="{Binding CometFadeCurve, Mode=TwoWay}"
+                                                Margin="0,0,0,4" />
+
+                                        <TextBlock Text="※ 値が大きいほど先端が際立ち、尾が素早く淡くなります（再合成で反映）。"
+                                                   TextWrapping="Wrap"
+                                                   FontSize="10.5"
+                                                   Foreground="{StaticResource TextMutedBrush}"
+                                                   Margin="0,0,0,2" />
+                                    </StackPanel>
+
+                                    <Border Height="1"
+                                            Background="{StaticResource BorderSubtleBrush}"
+                                            Margin="0,0,0,10" />
+
                                     <CheckBox Content="インターバル隙間補正（Gap Filling）"
                                               IsChecked="{Binding EnableGapFilling, Mode=TwoWay}"
                                               Margin="0,0,0,8"
